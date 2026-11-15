@@ -1631,7 +1631,7 @@ if (!outConfig.readFromFile("TestLensParams.json") ||
 
 ## Build stand alone
 
-The repository doesn't contain sub-repositories. The libraries **Lens** depends on (**Frame** and **ConfigReader**) must be cloned into the same folder as **Lens**. The folder structure must be:
+The repository doesn't contain sub-repositories. The libraries **Lens** depends on (**Frame** and **ConfigReader**) must be placed in the same folder as **Lens**: copy their folders, for example from the folder **modules** of the RapidPixel SDK. The folder structure must be:
 
 ```bash
 <work folder>
@@ -1640,12 +1640,9 @@ The repository doesn't contain sub-repositories. The libraries **Lens** depends 
     ConfigReader
 ```
 
-Typical commands to build the library, the test application and the example (use the URLs of the repositories provided to you):
+Typical commands to build the library, the test application and the example:
 
 ```bash
-git clone <Lens repository URL>
-git clone <Frame repository URL>
-git clone <ConfigReader repository URL>
 cd Lens
 mkdir build
 cd build
@@ -1683,7 +1680,7 @@ src
     yourLib.cpp
 ```
 
-Create folder **3rdparty** in your repository and clone (or copy) the repositories of **Frame**, **ConfigReader** and **Lens** there. Structure of your repository with the libraries:
+Create folder **3rdparty** in your repository and copy the folders of the libraries **Frame**, **ConfigReader** and **Lens** there (for example from the folder **modules** of the RapidPixel SDK). Structure of your repository with the libraries:
 
 ```bash
 CMakeLists.txt
