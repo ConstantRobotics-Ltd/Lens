@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.13)
 ## INTERFACE-PROJECT
 ## name and version
 ###############################################################################
-project(Lens VERSION 4.4.5 LANGUAGES CXX)
+project(Lens VERSION 4.4.6 LANGUAGES CXX)
 
 
 
@@ -62,6 +62,7 @@ target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC
     $<$<TARGET_EXISTS:ConfigReader>:$<TARGET_PROPERTY:ConfigReader,INTERFACE_INCLUDE_DIRECTORIES>>)
 
 include(CheckCXXCompilerFlag)
+include(CMakePushCheckState)
 if (MSVC)
     # All warnings, standard conformance, security checks, stack cookies and
     # control flow guard
@@ -90,14 +91,17 @@ else()
             # Clang on x86 accepts this option in the check but warns on every use
             list(APPEND HARDENING_FLAGS -mbranch-protection=standard)
         endif()
+        # The check uses -Werror: a flag which the compiler accepts but does
+        # not use for the target (a warning on every use, for example Clang 15
+        # and -fstack-clash-protection on AArch64) is left out. The results
+        # are cached under names of this library: other projects check the
+        # same flags without -Werror.
         foreach (FLAG ${HARDENING_FLAGS})
-            string(MAKE_C_IDENTIFIER "HAS${FLAG}" FLAG_VAR)
-            if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-                # Clang only warns about an option which it ignores for the target
-                set(CMAKE_REQUIRED_FLAGS -Werror=unused-command-line-argument)
-            endif()
+            string(MAKE_C_IDENTIFIER "LENS_HAS${FLAG}" FLAG_VAR)
+            cmake_push_check_state()
+            set(CMAKE_REQUIRED_FLAGS -Werror)
             check_cxx_compiler_flag(${FLAG} ${FLAG_VAR})
-            unset(CMAKE_REQUIRED_FLAGS)
+            cmake_pop_check_state()
             if (${FLAG_VAR})
                 target_compile_options(${PROJECT_NAME} PRIVATE ${FLAG})
             endif()

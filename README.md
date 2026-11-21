@@ -4,7 +4,7 @@
 
 # **Lens interface C++ library**
 
-**v4.4.5**
+**v4.4.6**
 
 
 
@@ -79,6 +79,7 @@
 | 4.4.3   | 21.05.2024   | - Frame class updated.<br />- ConfigReader class updated.<br />- Documentation updated. |
 | 4.4.4   | 22.07.2024   | - Frame class updated.<br />- ConfigReader class updated.<br />- CMake updated. |
 | 4.4.5   | 16.10.2026   | - Sub-repositories excluded: **Frame** and **ConfigReader** must be placed next to the library repository.<br />- Methods **encode(...)**, **decode(...)**, **encodeCommand(...)**, **encodeSetParamCommand(...)** and **decodeCommand(...)** reject nullptr arguments.<br />- Method **decode(...)** doesn't change the object if it returns FALSE, rejects data with unknown mask bits and decodes data with empty mask.<br />- Method **decodeCommand(...)** checks command and parameter IDs and doesn't change output arguments if it returns -1.<br />- Method **encode(...)** sets size to 0 if it returns FALSE.<br />- Fixed description of **focusFactorThreshold** and **autoAfRoiHeight** parameters.<br />- Compiler warning options and security options added to CMake files.<br />- Example of custom lens controller is thread-safe, checks values and sets **FOCUS_HW_FAR_LIMIT** parameter correctly.<br />- Test application updated.<br />- Documentation updated. |
+| 4.4.6   | 21.11.2026   | - CMake: hardening flags are checked with -Werror, the build with Clang 15 for AArch64 has no warnings. |
 
 
 
@@ -218,7 +219,7 @@ std::cout << "Lens class version: " << rapidpixel::Lens::getVersion() << std::en
 Console output:
 
 ```bash
-Lens class version: 4.4.5
+Lens class version: 4.4.6
 ```
 
 
