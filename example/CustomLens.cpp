@@ -1,10 +1,12 @@
 #include "CustomLens.h"
-#include "CustomLensVersion.h"
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <mutex>
+#include <string>
 #include <utility>
+#include "CustomLensVersion.h"
 #include "Frame.h"
 #include "Lens.h"
 
@@ -12,179 +14,224 @@
 
 namespace
 {
-/// Limit of float values which can be converted to int. 2^31 is exactly
-/// representable as float, so (-LIMIT <= value < LIMIT) is the exact range
-/// of int.
-constexpr float INT_RANGE_LIMIT{2147483648.0f};
-
-/// The whole range of int: the params whose values depend on the lens
-/// hardware are not limited by the example.
-constexpr int ANY_MIN{std::numeric_limits<int>::min()};
-constexpr int ANY_MAX{std::numeric_limits<int>::max()};
-/// Range of the user space positions of zoom, focus and iris: 0 (full wide,
-/// near or close) - 65535 (full tele, far or open).
-constexpr int POSITION_MIN{0};
-constexpr int POSITION_MAX{65535};
-/// Range of the speeds of zoom, focus and iris, percent of the max hardware
-/// speed.
-constexpr int SPEED_MIN{0};
-constexpr int SPEED_MAX{100};
-/// Range of the params which have two states (focus, filter and iris modes,
-/// AF ROI mode, extender and stabiliser modes): 0 or 1.
-constexpr int MODE_MIN{0};
-constexpr int MODE_MAX{1};
-/// Range of the logging mode: 0 - disable, 1 - only file, 2 - only terminal,
-/// 3 - file and terminal.
-constexpr int LOG_MODE_MIN{0};
-constexpr int LOG_MODE_MAX{3};
-/// Maximum value of the timeout for automatic refocus, seconds.
-constexpr int REFOCUS_TIMEOUT_MAX{100000};
-/// Minimum size of the autofocus ROI (width and height) when the ROI position
-/// is detected automatically, pixels.
-constexpr int AUTO_AF_ROI_SIZE_MIN{8};
-/// Range of the threshold for changes of focus factor to start refocus,
-/// percent.
-constexpr float FOCUS_FACTOR_THRESHOLD_MIN{0.0f};
-constexpr float FOCUS_FACTOR_THRESHOLD_MAX{100.0f};
-/// Range of the custom params: any finite float.
+/// Limit of the float values which can be converted to int32_t: 2^31. The
+/// limit itself does not fit in int32_t, its negative value fits.
+constexpr float INT32_LIMIT{2147483648.0f};
+/// Smallest value of a param without a lower limit.
+constexpr int32_t NO_MIN{std::numeric_limits<int32_t>::min()};
+/// Largest value of a param without an upper limit.
+constexpr int32_t NO_MAX{std::numeric_limits<int32_t>::max()};
+/// Largest position of zoom, focus and iris: full tele, far or open.
+constexpr int32_t POS_MAX{65535};
+/// Largest speed of zoom, focus and iris, percent of the hardware speed.
+constexpr int32_t SPEED_MAX{100};
+/// Largest value of a mode which has two states.
+constexpr int32_t MODE_MAX{1};
+/// Largest logging mode: file and terminal.
+constexpr int32_t LOG_MODE_MAX{3};
+/// Largest timeout of the automatic refocus, seconds.
+constexpr int32_t TIMEOUT_MAX{100000};
+/// Smallest width and height of the automatic autofocus ROI, pixels.
+constexpr int32_t ROI_SIZE_MIN{8};
+/// Largest threshold of the focus factor, percent.
+constexpr float THRESHOLD_MAX{100.0f};
+/// Smallest value of a custom param: any finite value is valid.
 constexpr float CUSTOM_MIN{std::numeric_limits<float>::lowest()};
+/// Largest value of a custom param.
 constexpr float CUSTOM_MAX{std::numeric_limits<float>::max()};
-/// Maximum size of the init string, bytes.
-constexpr std::size_t MAX_INIT_STRING_SIZE{256};
-/// Maximum number of the points to calculate field of view.
-constexpr std::size_t MAX_FOV_POINTS{256};
+/// Largest size of the init string, bytes.
+constexpr size_t MAX_INIT_STRING_SIZE{256U};
+/// Largest number of the points of the field of view.
+constexpr size_t MAX_FOV_POINTS{256U};
+/// Value which getParam(...) returns for an unknown param.
+constexpr float UNKNOWN_PARAM_VALUE{-1.0f};
+/// Number of the integer params.
+constexpr size_t INTEGER_PARAMS_NUMBER{39U};
 
 
 
-/// Convert float param value to int. A conversion of NaN or of a value outside
-/// of the int range is undefined behavior, so such values are rejected. The
-/// negation of the whole condition is intentional: a comparison with NaN is
-/// false, so NaN is rejected.
-bool toInt(float value, int& result)
+/// Description of an integer param.
+struct IntegerParam
 {
-    if (!(value >= -INT_RANGE_LIMIT && value < INT_RANGE_LIMIT))
+    /// ID of the param.
+    rapidpixel::LensParam id{rapidpixel::LensParam::ZOOM_POS};
+    /// Field of the params which holds the value.
+    int32_t rapidpixel::LensParams::* field{nullptr};
+    /// Smallest valid value.
+    int32_t minValue{0};
+    /// Largest valid value.
+    int32_t maxValue{0};
+};
+
+
+
+/// Get the table of the integer params. It is the only list of their fields
+/// and valid values: the check of all params, setParam(...) and getParam(...)
+/// use it.
+[[nodiscard]] std::array<IntegerParam, INTEGER_PARAMS_NUMBER>
+getIntegerParams() noexcept
+{
+    using Id = rapidpixel::LensParam;
+    using Params = rapidpixel::LensParams;
+    return
     {
-        return false;
-    }
-    result = static_cast<int>(value);
-    return true;
+        {
+            {Id::ZOOM_POS, &Params::zoomPos, 0, POS_MAX},
+            {Id::ZOOM_HW_POS, &Params::zoomHwPos, NO_MIN, NO_MAX},
+            {Id::FOCUS_POS, &Params::focusPos, 0, POS_MAX},
+            {Id::FOCUS_HW_POS, &Params::focusHwPos, NO_MIN, NO_MAX},
+            {Id::IRIS_POS, &Params::irisPos, 0, POS_MAX},
+            {Id::IRIS_HW_POS, &Params::irisHwPos, NO_MIN, NO_MAX},
+            {Id::FOCUS_MODE, &Params::focusMode, 0, MODE_MAX},
+            {Id::FILTER_MODE, &Params::filterMode, 0, MODE_MAX},
+            {Id::AF_ROI_X0, &Params::afRoiX0, 0, NO_MAX},
+            {Id::AF_ROI_Y0, &Params::afRoiY0, 0, NO_MAX},
+            {Id::AF_ROI_X1, &Params::afRoiX1, 0, NO_MAX},
+            {Id::AF_ROI_Y1, &Params::afRoiY1, 0, NO_MAX},
+            {Id::ZOOM_SPEED, &Params::zoomSpeed, 0, SPEED_MAX},
+            {Id::ZOOM_HW_SPEED, &Params::zoomHwSpeed, NO_MIN, NO_MAX},
+            {Id::ZOOM_HW_MAX_SPEED, &Params::zoomHwMaxSpeed, NO_MIN, NO_MAX},
+            {Id::FOCUS_SPEED, &Params::focusSpeed, 0, SPEED_MAX},
+            {Id::FOCUS_HW_SPEED, &Params::focusHwSpeed, NO_MIN, NO_MAX},
+            {Id::FOCUS_HW_MAX_SPEED, &Params::focusHwMaxSpeed, NO_MIN, NO_MAX},
+            {Id::IRIS_SPEED, &Params::irisSpeed, 0, SPEED_MAX},
+            {Id::IRIS_HW_SPEED, &Params::irisHwSpeed, NO_MIN, NO_MAX},
+            {Id::IRIS_HW_MAX_SPEED, &Params::irisHwMaxSpeed, NO_MIN, NO_MAX},
+            {Id::ZOOM_HW_TELE_LIMIT, &Params::zoomHwTeleLimit, NO_MIN, NO_MAX},
+            {Id::ZOOM_HW_WIDE_LIMIT, &Params::zoomHwWideLimit, NO_MIN, NO_MAX},
+            {Id::FOCUS_HW_FAR_LIMIT, &Params::focusHwFarLimit, NO_MIN, NO_MAX},
+            {Id::FOCUS_HW_NEAR_LIMIT, &Params::focusHwNearLimit,
+             NO_MIN, NO_MAX},
+            {Id::IRIS_HW_OPEN_LIMIT, &Params::irisHwOpenLimit, NO_MIN, NO_MAX},
+            {Id::IRIS_HW_CLOSE_LIMIT, &Params::irisHwCloseLimit,
+             NO_MIN, NO_MAX},
+            {Id::FOCUS_HW_AF_SPEED, &Params::afHwSpeed, NO_MIN, NO_MAX},
+            {Id::REFOCUS_TIMEOUT_SEC, &Params::refocusTimeoutSec,
+             0, TIMEOUT_MAX},
+            {Id::IRIS_MODE, &Params::irisMode, 0, MODE_MAX},
+            {Id::AUTO_AF_ROI_WIDTH, &Params::autoAfRoiWidth,
+             ROI_SIZE_MIN, NO_MAX},
+            {Id::AUTO_AF_ROI_HEIGHT, &Params::autoAfRoiHeight,
+             ROI_SIZE_MIN, NO_MAX},
+            {Id::AUTO_AF_ROI_BORDER, &Params::autoAfRoiBorder, 0, NO_MAX},
+            {Id::AF_ROI_MODE, &Params::afRoiMode, 0, MODE_MAX},
+            {Id::EXTENDER_MODE, &Params::extenderMode, 0, MODE_MAX},
+            {Id::STABILIZER_MODE, &Params::stabiliserMode, 0, MODE_MAX},
+            {Id::AF_RANGE, &Params::afRange, NO_MIN, NO_MAX},
+            {Id::LOG_MODE, &Params::logMode, 0, LOG_MODE_MAX},
+            {Id::TYPE, &Params::type, NO_MIN, NO_MAX}
+        }
+    };
 }
 
 
 
-/// Check that the value is inside [minValue, maxValue].
-bool inRange(int value, int minValue, int maxValue)
+/// Find the description of an integer param. Returns false if the param is not
+/// an integer param or does not exist.
+[[nodiscard]] bool findIntegerParam(
+        rapidpixel::LensParam id, IntegerParam& result) noexcept
 {
-    return value >= minValue && value <= maxValue;
-}
-
-
-
-/// Check that the value is inside [minValue, maxValue]. The check is false for
-/// NaN.
-bool inRange(float value, float minValue, float maxValue)
-{
-    return value >= minValue && value <= maxValue;
-}
-
-
-
-/// Assign the param value to the target if the value is an int inside
-/// [minValue, maxValue].
-bool assignInt(int& target, float value, int minValue, int maxValue)
-{
-    int result = 0;
-    if (!toInt(value, result) || !inRange(result, minValue, maxValue))
+    const std::array<IntegerParam, INTEGER_PARAMS_NUMBER> params{
+        getIntegerParams()};
+    for (const IntegerParam& param : params)
     {
-        return false;
+        if (param.id == id)
+        {
+            result = param;
+            return true;
+        }
     }
-    target = result;
-    return true;
+    return false;
 }
 
 
 
-/// Assign the param value to the target if the value is inside
-/// [minValue, maxValue] (NaN is rejected).
-bool assignFloat(float& target, float value, float minValue, float maxValue)
+/// Check if a value is inside of a range. The check is false for NaN.
+template <class Value>
+[[nodiscard]] bool isInRange(
+        Value value, Value minValue, Value maxValue) noexcept
 {
-    if (!inRange(value, minValue, maxValue))
+    return (value >= minValue) && (value <= maxValue);
+}
+
+
+
+/// Set an integer field if the value is valid.
+[[nodiscard]] bool setInteger(int32_t& field, float value, int32_t minValue,
+                              int32_t maxValue) noexcept
+{
+    // A conversion of NaN or of a value outside of the range of int32_t is
+    // undefined: the value is checked before the conversion. The comparisons
+    // are false for NaN.
+    if ((value >= -INT32_LIMIT) && (value < INT32_LIMIT))
     {
-        return false;
+        const int32_t number{static_cast<int32_t>(value)};
+        if (isInRange(number, minValue, maxValue))
+        {
+            field = number;
+            return true;
+        }
     }
-    target = value;
-    return true;
+    return false;
 }
 
 
 
-/// Check the values of the params which are set by the user.
-bool isValid(const rapidpixel::LensParams& p)
+/// Set a float field if the value is valid.
+[[nodiscard]] bool setFloat(float& field, float value, float minValue,
+                            float maxValue) noexcept
 {
-    return p.initString.size() <= MAX_INIT_STRING_SIZE &&
-           p.fovPoints.size() <= MAX_FOV_POINTS &&
-           inRange(p.zoomPos, POSITION_MIN, POSITION_MAX) &&
-           inRange(p.focusPos, POSITION_MIN, POSITION_MAX) &&
-           inRange(p.irisPos, POSITION_MIN, POSITION_MAX) &&
-           inRange(p.zoomSpeed, SPEED_MIN, SPEED_MAX) &&
-           inRange(p.focusSpeed, SPEED_MIN, SPEED_MAX) &&
-           inRange(p.irisSpeed, SPEED_MIN, SPEED_MAX) &&
-           inRange(p.focusMode, MODE_MIN, MODE_MAX) &&
-           inRange(p.filterMode, MODE_MIN, MODE_MAX) &&
-           inRange(p.irisMode, MODE_MIN, MODE_MAX) &&
-           inRange(p.afRoiMode, MODE_MIN, MODE_MAX) &&
-           inRange(p.extenderMode, MODE_MIN, MODE_MAX) &&
-           inRange(p.stabiliserMode, MODE_MIN, MODE_MAX) &&
-           inRange(p.logMode, LOG_MODE_MIN, LOG_MODE_MAX) &&
-           inRange(p.refocusTimeoutSec, 0, REFOCUS_TIMEOUT_MAX) &&
-           inRange(p.afRoiX0, 0, ANY_MAX) &&
-           inRange(p.afRoiY0, 0, ANY_MAX) &&
-           inRange(p.afRoiX1, 0, ANY_MAX) &&
-           inRange(p.afRoiY1, 0, ANY_MAX) &&
-           inRange(p.autoAfRoiWidth, AUTO_AF_ROI_SIZE_MIN, ANY_MAX) &&
-           inRange(p.autoAfRoiHeight, AUTO_AF_ROI_SIZE_MIN, ANY_MAX) &&
-           inRange(p.autoAfRoiBorder, 0, ANY_MAX) &&
-           inRange(p.focusFactorThreshold, FOCUS_FACTOR_THRESHOLD_MIN,
-                   FOCUS_FACTOR_THRESHOLD_MAX) &&
-           inRange(p.custom1, CUSTOM_MIN, CUSTOM_MAX) &&
-           inRange(p.custom2, CUSTOM_MIN, CUSTOM_MAX) &&
-           inRange(p.custom3, CUSTOM_MIN, CUSTOM_MAX);
-}
+    if (isInRange(value, minValue, maxValue))
+    {
+        field = value;
+        return true;
+    }
+    return false;
 }
 
 
 
-rapidpixel::CustomLens::CustomLens()
+/// Check the params which the user sets.
+[[nodiscard]] bool isValid(const rapidpixel::LensParams& params)
 {
-    // Reset connection flags.
-    m_params.isOpen = false;
-    m_params.isConnected = false;
+    const std::array<IntegerParam, INTEGER_PARAMS_NUMBER> integerParams{
+        getIntegerParams()};
+    for (const IntegerParam& param : integerParams)
+    {
+        if (!isInRange(params.*param.field, param.minValue, param.maxValue))
+        {
+            return false;
+        }
+    }
+    return (params.initString.size() <= MAX_INIT_STRING_SIZE) &&
+           (params.fovPoints.size() <= MAX_FOV_POINTS) &&
+           isInRange(params.focusFactorThreshold, 0.0f, THRESHOLD_MAX) &&
+           isInRange(params.custom1, CUSTOM_MIN, CUSTOM_MAX) &&
+           isInRange(params.custom2, CUSTOM_MIN, CUSTOM_MAX) &&
+           isInRange(params.custom3, CUSTOM_MIN, CUSTOM_MAX);
 }
-
-
-
-rapidpixel::CustomLens::~CustomLens() = default;
+}
 
 
 
 std::string rapidpixel::CustomLens::getVersion()
 {
-    return CUSTOM_LENS_VERSION;
+    return std::string{CUSTOM_LENS_VERSION};
 }
 
 
 
 bool rapidpixel::CustomLens::openLens(std::string initString)
 {
-    // Check the size of the init string.
+    // The init string comes from outside: its size is limited.
     if (initString.size() > MAX_INIT_STRING_SIZE)
     {
         return false;
     }
 
-    const std::lock_guard<std::mutex> lock(m_paramsMutex);
+    const std::lock_guard<std::mutex> lock{m_paramsMutex};
 
-    // Save the init string and set connection flags.
+    // A real lens controller opens the port of the lens hardware here.
     m_params.initString = std::move(initString);
     m_params.isOpen = true;
     m_params.isConnected = true;
@@ -196,18 +243,15 @@ bool rapidpixel::CustomLens::openLens(std::string initString)
 
 bool rapidpixel::CustomLens::initLens(rapidpixel::LensParams& params)
 {
-    // Check params: they are copied only if all values are valid.
+    // The params are used only if all values are valid.
     if (!isValid(params))
     {
         return false;
     }
 
-    const std::lock_guard<std::mutex> lock(m_paramsMutex);
+    const std::lock_guard<std::mutex> lock{m_paramsMutex};
 
-    // Copy params.
     m_params = params;
-
-    // Set connection flags.
     m_params.isOpen = true;
     m_params.isConnected = true;
 
@@ -218,9 +262,8 @@ bool rapidpixel::CustomLens::initLens(rapidpixel::LensParams& params)
 
 void rapidpixel::CustomLens::closeLens()
 {
-    const std::lock_guard<std::mutex> lock(m_paramsMutex);
+    const std::lock_guard<std::mutex> lock{m_paramsMutex};
 
-    // Reset connection flags.
     m_params.isOpen = false;
     m_params.isConnected = false;
 }
@@ -229,7 +272,7 @@ void rapidpixel::CustomLens::closeLens()
 
 bool rapidpixel::CustomLens::isLensOpen()
 {
-    const std::lock_guard<std::mutex> lock(m_paramsMutex);
+    const std::lock_guard<std::mutex> lock{m_paramsMutex};
 
     return m_params.isOpen;
 }
@@ -238,7 +281,7 @@ bool rapidpixel::CustomLens::isLensOpen()
 
 bool rapidpixel::CustomLens::isLensConnected()
 {
-    const std::lock_guard<std::mutex> lock(m_paramsMutex);
+    const std::lock_guard<std::mutex> lock{m_paramsMutex};
 
     return m_params.isConnected;
 }
@@ -247,509 +290,208 @@ bool rapidpixel::CustomLens::isLensConnected()
 
 bool rapidpixel::CustomLens::setParam(rapidpixel::LensParam id, float value)
 {
-    const std::lock_guard<std::mutex> lock(m_paramsMutex);
+    const std::lock_guard<std::mutex> lock{m_paramsMutex};
 
-    // Check parameter ID and save the value if it is valid.
+    // Integer params.
+    IntegerParam param{};
+    if (findIntegerParam(id, param))
+    {
+        return setInteger(m_params.*param.field, value, param.minValue,
+                          param.maxValue);
+    }
+
+    // Float params.
+    bool result{false};
     switch (id)
     {
-    case rapidpixel::LensParam::ZOOM_POS:
-    {
-        return assignInt(m_params.zoomPos, value, POSITION_MIN, POSITION_MAX);
-    }
-    case rapidpixel::LensParam::ZOOM_HW_POS:
-    {
-        return assignInt(m_params.zoomHwPos, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_POS:
-    {
-        return assignInt(m_params.focusPos, value, POSITION_MIN, POSITION_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_POS:
-    {
-        return assignInt(m_params.focusHwPos, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::IRIS_POS:
-    {
-        return assignInt(m_params.irisPos, value, POSITION_MIN, POSITION_MAX);
-    }
-    case rapidpixel::LensParam::IRIS_HW_POS:
-    {
-        return assignInt(m_params.irisHwPos, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_MODE:
-    {
-        return assignInt(m_params.focusMode, value, MODE_MIN, MODE_MAX);
-    }
-    case rapidpixel::LensParam::FILTER_MODE:
-    {
-        return assignInt(m_params.filterMode, value, MODE_MIN, MODE_MAX);
-    }
-    case rapidpixel::LensParam::AF_ROI_X0:
-    {
-        return assignInt(m_params.afRoiX0, value, 0, ANY_MAX);
-    }
-    case rapidpixel::LensParam::AF_ROI_Y0:
-    {
-        return assignInt(m_params.afRoiY0, value, 0, ANY_MAX);
-    }
-    case rapidpixel::LensParam::AF_ROI_X1:
-    {
-        return assignInt(m_params.afRoiX1, value, 0, ANY_MAX);
-    }
-    case rapidpixel::LensParam::AF_ROI_Y1:
-    {
-        return assignInt(m_params.afRoiY1, value, 0, ANY_MAX);
-    }
-    case rapidpixel::LensParam::ZOOM_SPEED:
-    {
-        return assignInt(m_params.zoomSpeed, value, SPEED_MIN, SPEED_MAX);
-    }
-    case rapidpixel::LensParam::ZOOM_HW_SPEED:
-    {
-        return assignInt(m_params.zoomHwSpeed, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::ZOOM_HW_MAX_SPEED:
-    {
-        return assignInt(m_params.zoomHwMaxSpeed, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_SPEED:
-    {
-        return assignInt(m_params.focusSpeed, value, SPEED_MIN, SPEED_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_SPEED:
-    {
-        return assignInt(m_params.focusHwSpeed, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_MAX_SPEED:
-    {
-        return assignInt(m_params.focusHwMaxSpeed, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::IRIS_SPEED:
-    {
-        return assignInt(m_params.irisSpeed, value, SPEED_MIN, SPEED_MAX);
-    }
-    case rapidpixel::LensParam::IRIS_HW_SPEED:
-    {
-        return assignInt(m_params.irisHwSpeed, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::IRIS_HW_MAX_SPEED:
-    {
-        return assignInt(m_params.irisHwMaxSpeed, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::ZOOM_HW_TELE_LIMIT:
-    {
-        return assignInt(m_params.zoomHwTeleLimit, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::ZOOM_HW_WIDE_LIMIT:
-    {
-        return assignInt(m_params.zoomHwWideLimit, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_FAR_LIMIT:
-    {
-        return assignInt(m_params.focusHwFarLimit, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_NEAR_LIMIT:
-    {
-        return assignInt(m_params.focusHwNearLimit, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::IRIS_HW_OPEN_LIMIT:
-    {
-        return assignInt(m_params.irisHwOpenLimit, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::IRIS_HW_CLOSE_LIMIT:
-    {
-        return assignInt(m_params.irisHwCloseLimit, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_AF_SPEED:
-    {
-        return assignInt(m_params.afHwSpeed, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_FACTOR_THRESHOLD:
-    {
-        return assignFloat(m_params.focusFactorThreshold, value,
-                           FOCUS_FACTOR_THRESHOLD_MIN,
-                           FOCUS_FACTOR_THRESHOLD_MAX);
-    }
-    case rapidpixel::LensParam::REFOCUS_TIMEOUT_SEC:
-    {
-        return assignInt(m_params.refocusTimeoutSec, value, 0,
-                         REFOCUS_TIMEOUT_MAX);
-    }
-    case rapidpixel::LensParam::IRIS_MODE:
-    {
-        return assignInt(m_params.irisMode, value, MODE_MIN, MODE_MAX);
-    }
-    case rapidpixel::LensParam::AUTO_AF_ROI_WIDTH:
-    {
-        return assignInt(m_params.autoAfRoiWidth, value, AUTO_AF_ROI_SIZE_MIN,
-                         ANY_MAX);
-    }
-    case rapidpixel::LensParam::AUTO_AF_ROI_HEIGHT:
-    {
-        return assignInt(m_params.autoAfRoiHeight, value, AUTO_AF_ROI_SIZE_MIN,
-                         ANY_MAX);
-    }
-    case rapidpixel::LensParam::AUTO_AF_ROI_BORDER:
-    {
-        return assignInt(m_params.autoAfRoiBorder, value, 0, ANY_MAX);
-    }
-    case rapidpixel::LensParam::AF_ROI_MODE:
-    {
-        return assignInt(m_params.afRoiMode, value, MODE_MIN, MODE_MAX);
-    }
-    case rapidpixel::LensParam::EXTENDER_MODE:
-    {
-        return assignInt(m_params.extenderMode, value, MODE_MIN, MODE_MAX);
-    }
-    case rapidpixel::LensParam::STABILIZER_MODE:
-    {
-        return assignInt(m_params.stabiliserMode, value, MODE_MIN, MODE_MAX);
-    }
-    case rapidpixel::LensParam::AF_RANGE:
-    {
-        return assignInt(m_params.afRange, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::LOG_MODE:
-    {
-        return assignInt(m_params.logMode, value, LOG_MODE_MIN, LOG_MODE_MAX);
-    }
-    case rapidpixel::LensParam::TYPE:
-    {
-        return assignInt(m_params.type, value, ANY_MIN, ANY_MAX);
-    }
-    case rapidpixel::LensParam::CUSTOM_1:
-    {
-        return assignFloat(m_params.custom1, value, CUSTOM_MIN, CUSTOM_MAX);
-    }
-    case rapidpixel::LensParam::CUSTOM_2:
-    {
-        return assignFloat(m_params.custom2, value, CUSTOM_MIN, CUSTOM_MAX);
-    }
-    case rapidpixel::LensParam::CUSTOM_3:
-    {
-        return assignFloat(m_params.custom3, value, CUSTOM_MIN, CUSTOM_MAX);
-    }
-    case rapidpixel::LensParam::FOCUS_FACTOR:
-    case rapidpixel::LensParam::IS_CONNECTED:
-    case rapidpixel::LensParam::AF_IS_ACTIVE:
-    case rapidpixel::LensParam::X_FOV_DEG:
-    case rapidpixel::LensParam::Y_FOV_DEG:
-    case rapidpixel::LensParam::TEMPERATURE:
-    case rapidpixel::LensParam::IS_OPEN:
+    case LensParam::FOCUS_FACTOR_THRESHOLD:
+        result = setFloat(m_params.focusFactorThreshold, value, 0.0f,
+                          THRESHOLD_MAX);
+        break;
+
+    case LensParam::CUSTOM_1:
+        result = setFloat(m_params.custom1, value, CUSTOM_MIN, CUSTOM_MAX);
+        break;
+
+    case LensParam::CUSTOM_2:
+        result = setFloat(m_params.custom2, value, CUSTOM_MIN, CUSTOM_MAX);
+        break;
+
+    case LensParam::CUSTOM_3:
+        result = setFloat(m_params.custom3, value, CUSTOM_MIN, CUSTOM_MAX);
+        break;
+
     default:
-    {
-        // Read only params and unknown IDs.
-        return false;
+        // The other params are read only or unknown.
+        break;
     }
-    }
+
+    return result;
 }
 
 
 
 float rapidpixel::CustomLens::getParam(rapidpixel::LensParam id)
 {
-    const std::lock_guard<std::mutex> lock(m_paramsMutex);
+    const std::lock_guard<std::mutex> lock{m_paramsMutex};
 
-    // Check parameter ID.
+    // Integer params. A value which float cannot represent is rounded.
+    IntegerParam param{};
+    if (findIntegerParam(id, param))
+    {
+        return static_cast<float>(m_params.*param.field);
+    }
+
+    // Boolean and float params.
+    float value{UNKNOWN_PARAM_VALUE};
     switch (id)
     {
-    case rapidpixel::LensParam::ZOOM_POS:
-    {
-        return static_cast<float>(m_params.zoomPos);
-    }
-    case rapidpixel::LensParam::ZOOM_HW_POS:
-    {
-        return static_cast<float>(m_params.zoomHwPos);
-    }
-    case rapidpixel::LensParam::FOCUS_POS:
-    {
-        return static_cast<float>(m_params.focusPos);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_POS:
-    {
-        return static_cast<float>(m_params.focusHwPos);
-    }
-    case rapidpixel::LensParam::IRIS_POS:
-    {
-        return static_cast<float>(m_params.irisPos);
-    }
-    case rapidpixel::LensParam::IRIS_HW_POS:
-    {
-        return static_cast<float>(m_params.irisHwPos);
-    }
-    case rapidpixel::LensParam::FOCUS_MODE:
-    {
-        return static_cast<float>(m_params.focusMode);
-    }
-    case rapidpixel::LensParam::FILTER_MODE:
-    {
-        return static_cast<float>(m_params.filterMode);
-    }
-    case rapidpixel::LensParam::AF_ROI_X0:
-    {
-        return static_cast<float>(m_params.afRoiX0);
-    }
-    case rapidpixel::LensParam::AF_ROI_Y0:
-    {
-        return static_cast<float>(m_params.afRoiY0);
-    }
-    case rapidpixel::LensParam::AF_ROI_X1:
-    {
-        return static_cast<float>(m_params.afRoiX1);
-    }
-    case rapidpixel::LensParam::AF_ROI_Y1:
-    {
-        return static_cast<float>(m_params.afRoiY1);
-    }
-    case rapidpixel::LensParam::ZOOM_SPEED:
-    {
-        return static_cast<float>(m_params.zoomSpeed);
-    }
-    case rapidpixel::LensParam::ZOOM_HW_SPEED:
-    {
-        return static_cast<float>(m_params.zoomHwSpeed);
-    }
-    case rapidpixel::LensParam::ZOOM_HW_MAX_SPEED:
-    {
-        return static_cast<float>(m_params.zoomHwMaxSpeed);
-    }
-    case rapidpixel::LensParam::FOCUS_SPEED:
-    {
-        return static_cast<float>(m_params.focusSpeed);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_SPEED:
-    {
-        return static_cast<float>(m_params.focusHwSpeed);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_MAX_SPEED:
-    {
-        return static_cast<float>(m_params.focusHwMaxSpeed);
-    }
-    case rapidpixel::LensParam::IRIS_SPEED:
-    {
-        return static_cast<float>(m_params.irisSpeed);
-    }
-    case rapidpixel::LensParam::IRIS_HW_SPEED:
-    {
-        return static_cast<float>(m_params.irisHwSpeed);
-    }
-    case rapidpixel::LensParam::IRIS_HW_MAX_SPEED:
-    {
-        return static_cast<float>(m_params.irisHwMaxSpeed);
-    }
-    case rapidpixel::LensParam::ZOOM_HW_TELE_LIMIT:
-    {
-        return static_cast<float>(m_params.zoomHwTeleLimit);
-    }
-    case rapidpixel::LensParam::ZOOM_HW_WIDE_LIMIT:
-    {
-        return static_cast<float>(m_params.zoomHwWideLimit);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_FAR_LIMIT:
-    {
-        return static_cast<float>(m_params.focusHwFarLimit);
-    }
-    case rapidpixel::LensParam::FOCUS_HW_NEAR_LIMIT:
-    {
-        return static_cast<float>(m_params.focusHwNearLimit);
-    }
-    case rapidpixel::LensParam::IRIS_HW_OPEN_LIMIT:
-    {
-        return static_cast<float>(m_params.irisHwOpenLimit);
-    }
-    case rapidpixel::LensParam::IRIS_HW_CLOSE_LIMIT:
-    {
-        return static_cast<float>(m_params.irisHwCloseLimit);
-    }
-    case rapidpixel::LensParam::FOCUS_FACTOR:
-    {
-        return m_params.focusFactor;
-    }
-    case rapidpixel::LensParam::IS_CONNECTED:
-    {
-        return m_params.isConnected ? 1.0f : 0.0f;
-    }
-    case rapidpixel::LensParam::FOCUS_HW_AF_SPEED:
-    {
-        return static_cast<float>(m_params.afHwSpeed);
-    }
-    case rapidpixel::LensParam::FOCUS_FACTOR_THRESHOLD:
-    {
-        return m_params.focusFactorThreshold;
-    }
-    case rapidpixel::LensParam::REFOCUS_TIMEOUT_SEC:
-    {
-        return static_cast<float>(m_params.refocusTimeoutSec);
-    }
-    case rapidpixel::LensParam::AF_IS_ACTIVE:
-    {
-        return m_params.afIsActive ? 1.0f : 0.0f;
-    }
-    case rapidpixel::LensParam::IRIS_MODE:
-    {
-        return static_cast<float>(m_params.irisMode);
-    }
-    case rapidpixel::LensParam::AUTO_AF_ROI_WIDTH:
-    {
-        return static_cast<float>(m_params.autoAfRoiWidth);
-    }
-    case rapidpixel::LensParam::AUTO_AF_ROI_HEIGHT:
-    {
-        return static_cast<float>(m_params.autoAfRoiHeight);
-    }
-    case rapidpixel::LensParam::AUTO_AF_ROI_BORDER:
-    {
-        return static_cast<float>(m_params.autoAfRoiBorder);
-    }
-    case rapidpixel::LensParam::AF_ROI_MODE:
-    {
-        return static_cast<float>(m_params.afRoiMode);
-    }
-    case rapidpixel::LensParam::EXTENDER_MODE:
-    {
-        return static_cast<float>(m_params.extenderMode);
-    }
-    case rapidpixel::LensParam::STABILIZER_MODE:
-    {
-        return static_cast<float>(m_params.stabiliserMode);
-    }
-    case rapidpixel::LensParam::AF_RANGE:
-    {
-        return static_cast<float>(m_params.afRange);
-    }
-    case rapidpixel::LensParam::X_FOV_DEG:
-    {
-        return m_params.xFovDeg;
-    }
-    case rapidpixel::LensParam::Y_FOV_DEG:
-    {
-        return m_params.yFovDeg;
-    }
-    case rapidpixel::LensParam::LOG_MODE:
-    {
-        return static_cast<float>(m_params.logMode);
-    }
-    case rapidpixel::LensParam::TEMPERATURE:
-    {
-        return m_params.temperature;
-    }
-    case rapidpixel::LensParam::IS_OPEN:
-    {
-        return m_params.isOpen ? 1.0f : 0.0f;
-    }
-    case rapidpixel::LensParam::TYPE:
-    {
-        return static_cast<float>(m_params.type);
-    }
-    case rapidpixel::LensParam::CUSTOM_1:
-    {
-        return m_params.custom1;
-    }
-    case rapidpixel::LensParam::CUSTOM_2:
-    {
-        return m_params.custom2;
-    }
-    case rapidpixel::LensParam::CUSTOM_3:
-    {
-        return m_params.custom3;
-    }
+    case LensParam::FOCUS_FACTOR:
+        value = m_params.focusFactor;
+        break;
+
+    case LensParam::IS_CONNECTED:
+        value = m_params.isConnected ? 1.0f : 0.0f;
+        break;
+
+    case LensParam::FOCUS_FACTOR_THRESHOLD:
+        value = m_params.focusFactorThreshold;
+        break;
+
+    case LensParam::AF_IS_ACTIVE:
+        value = m_params.afIsActive ? 1.0f : 0.0f;
+        break;
+
+    case LensParam::X_FOV_DEG:
+        value = m_params.xFovDeg;
+        break;
+
+    case LensParam::Y_FOV_DEG:
+        value = m_params.yFovDeg;
+        break;
+
+    case LensParam::TEMPERATURE:
+        value = m_params.temperature;
+        break;
+
+    case LensParam::IS_OPEN:
+        value = m_params.isOpen ? 1.0f : 0.0f;
+        break;
+
+    case LensParam::CUSTOM_1:
+        value = m_params.custom1;
+        break;
+
+    case LensParam::CUSTOM_2:
+        value = m_params.custom2;
+        break;
+
+    case LensParam::CUSTOM_3:
+        value = m_params.custom3;
+        break;
+
     default:
-    {
-        return -1.0f;
+        // Unknown ID: the value for an unknown param is returned.
+        break;
     }
-    }
+
+    return value;
 }
 
 
 
 void rapidpixel::CustomLens::getParams(rapidpixel::LensParams& params)
 {
-    const std::lock_guard<std::mutex> lock(m_paramsMutex);
+    const std::lock_guard<std::mutex> lock{m_paramsMutex};
 
     params = m_params;
 }
 
 
 
-bool rapidpixel::CustomLens::executeCommand(rapidpixel::LensCommand id, float arg)
+bool rapidpixel::CustomLens::executeCommand(
+        rapidpixel::LensCommand id, float arg)
 {
-    const std::lock_guard<std::mutex> lock(m_paramsMutex);
+    const std::lock_guard<std::mutex> lock{m_paramsMutex};
 
-    // Check command ID.
+    bool result{true};
     switch (id)
     {
-    case rapidpixel::LensCommand::ZOOM_TELE:
-    case rapidpixel::LensCommand::ZOOM_WIDE:
-    case rapidpixel::LensCommand::ZOOM_STOP:
-    case rapidpixel::LensCommand::FOCUS_FAR:
-    case rapidpixel::LensCommand::FOCUS_NEAR:
-    case rapidpixel::LensCommand::FOCUS_STOP:
-    case rapidpixel::LensCommand::IRIS_OPEN:
-    case rapidpixel::LensCommand::IRIS_CLOSE:
-    case rapidpixel::LensCommand::IRIS_STOP:
-    case rapidpixel::LensCommand::RESTART:
-    case rapidpixel::LensCommand::DETECT_HW_RANGES:
-    {
-        // The example doesn't have lens hardware: the command is accepted.
-        return true;
-    }
-    case rapidpixel::LensCommand::ZOOM_TO_POS:
-    {
-        // Setting the position is equivalent to the ZOOM_TO_POS command.
-        return assignInt(m_params.zoomPos, arg, POSITION_MIN, POSITION_MAX);
-    }
-    case rapidpixel::LensCommand::FOCUS_TO_POS:
-    {
-        return assignInt(m_params.focusPos, arg, POSITION_MIN, POSITION_MAX);
-    }
-    case rapidpixel::LensCommand::IRIS_TO_POS:
-    {
-        return assignInt(m_params.irisPos, arg, POSITION_MIN, POSITION_MAX);
-    }
-    case rapidpixel::LensCommand::AF_START:
-    {
+    case LensCommand::ZOOM_TELE:
+    case LensCommand::ZOOM_WIDE:
+    case LensCommand::ZOOM_STOP:
+    case LensCommand::FOCUS_FAR:
+    case LensCommand::FOCUS_NEAR:
+    case LensCommand::FOCUS_STOP:
+    case LensCommand::IRIS_OPEN:
+    case LensCommand::IRIS_CLOSE:
+    case LensCommand::IRIS_STOP:
+    case LensCommand::RESTART:
+    case LensCommand::DETECT_HW_RANGES:
+        // A real lens controller sends the command to the lens hardware here.
+        break;
+
+    case LensCommand::ZOOM_TO_POS:
+        result = setInteger(m_params.zoomPos, arg, 0, POS_MAX);
+        break;
+
+    case LensCommand::FOCUS_TO_POS:
+        result = setInteger(m_params.focusPos, arg, 0, POS_MAX);
+        break;
+
+    case LensCommand::IRIS_TO_POS:
+        result = setInteger(m_params.irisPos, arg, 0, POS_MAX);
+        break;
+
+    case LensCommand::AF_START:
         m_params.afIsActive = true;
-        return true;
-    }
-    case rapidpixel::LensCommand::AF_STOP:
-    {
+        break;
+
+    case LensCommand::AF_STOP:
         m_params.afIsActive = false;
-        return true;
-    }
+        break;
+
     default:
-    {
-        return false;
+        // Unknown ID: the command is not executed.
+        result = false;
+        break;
     }
-    }
+
+    return result;
 }
 
 
 
 void rapidpixel::CustomLens::addVideoFrame(rapidpixel::Frame&)
 {
+    // The example has no autofocus: the frame is not used.
 }
 
 
 
-bool rapidpixel::CustomLens::decodeAndExecuteCommand(uint8_t* data, int size)
+bool rapidpixel::CustomLens::decodeAndExecuteCommand(
+        uint8_t* data, int32_t size)
 {
-    // Decode command. The decoder checks the pointer, the size, the version
-    // and the IDs.
+    // The decoder checks the pointer, the size, the version and the ID.
     LensCommand commandId{LensCommand::ZOOM_TELE};
     LensParam paramId{LensParam::ZOOM_POS};
     float value{0.0f};
-    const int result = Lens::decodeCommand(
-                data, size, paramId, commandId, value);
+    const int32_t dataType{
+        Lens::decodeCommand(data, size, paramId, commandId, value)};
 
-    // Execute the decoded command.
-    if (result == 0)
+    bool result{false};
+    if (dataType == 0)
     {
-        return executeCommand(commandId, value);
+        result = executeCommand(commandId, value);
     }
-    if (result == 1)
+    else if (dataType == 1)
     {
-        return setParam(paramId, value);
+        result = setParam(paramId, value);
+    }
+    else
+    {
+        // The data is not a command: nothing is executed.
     }
 
-    return false;
+    return result;
 }

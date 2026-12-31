@@ -1,7 +1,9 @@
-#pragma once
+#ifndef RAPIDPIXEL_CUSTOMLENS_H
+#define RAPIDPIXEL_CUSTOMLENS_H
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include "Frame.h"
 #include "Lens.h"
 
 
@@ -9,149 +11,163 @@
 namespace rapidpixel
 {
 /**
- * @brief Custom lens controller class. The class is an example of the Lens
- * interface implementation: it keeps the params, checks the values which
- * come from outside and doesn't control any lens hardware.
+ * @brief Example of a lens controller: it keeps the params, checks the values
+ * which come from outside and does not control any lens hardware.
  *
- * @note All methods of the Lens interface are thread-safe: they can be called
- * from any thread.
+ * An object cannot be copied or moved: it owns a mutex.
+ *
+ * @note All methods are thread-safe. A method waits only while another thread
+ * executes a method of the same object.
  */
 class CustomLens : public Lens
 {
 public:
 
     /**
-     * @brief Class constructor.
+     * @brief Constructor. The lens controller is not open and has the default
+     * params.
      */
-    CustomLens();
+    CustomLens() = default;
 
     /**
-     * @brief Class destructor.
+     * @brief Destructor.
      */
-    ~CustomLens() override;
+    ~CustomLens() override = default;
 
     /**
-     * @brief Copy constructor is deleted: the class owns a mutex.
+     * @brief The copy constructor is deleted: the object owns a mutex.
      */
     CustomLens(const CustomLens&) = delete;
 
     /**
-     * @brief Move constructor is deleted: the class owns a mutex.
+     * @brief The move constructor is deleted: the object owns a mutex.
      */
     CustomLens(CustomLens&&) = delete;
 
     /**
-     * @brief Copy assignment operator is deleted: the class owns a mutex.
+     * @brief The copy assignment operator is deleted: the object owns a mutex.
      */
-    CustomLens& operator= (const CustomLens&) = delete;
+    CustomLens& operator=(const CustomLens&) = delete;
 
     /**
-     * @brief Move assignment operator is deleted: the class owns a mutex.
+     * @brief The move assignment operator is deleted: the object owns a mutex.
      */
-    CustomLens& operator= (CustomLens&&) = delete;
+    CustomLens& operator=(CustomLens&&) = delete;
 
     /**
-     * @brief Get lens class version.
-     * @return Lens class version string in format "Major.Minor.Patch".
+     * @brief Get the version of the lens controller.
+     * @return String of the version: "Major.Minor.Patch".
      */
-    static std::string getVersion();
+    [[nodiscard]] static std::string getVersion();
 
     /**
-     * @brief Open lens controller. Can be used instead initLens(...) method.
-     * @param initString Init string. The example keeps it in the params.
-     * Maximum size is 256 bytes.
-     * @return TRUE if the lens controller is init or FALSE if the init
-     * string is too long.
-     */
-    bool openLens(std::string initString) override;
-
-    /**
-     * @brief Init lens controller by structure. Can be used instead
-     * openLens(...) method.
-     * @param params Lens params. The values are checked: positions 0-65535,
-     * speeds 0-100, modes 0-1 (logMode 0-3), refocusTimeoutSec 0-100000, ROI
-     * coordinates >= 0, auto ROI size >= 8, focusFactorThreshold 0-100,
-     * custom params must be finite, size of initString <= 256 bytes, number
-     * of fovPoints <= 256.
-     * @return TRUE if the lens controller is init or FALSE if the params are
-     * not valid. If FALSE is returned the params of the controller are not
+     * @brief Open the lens controller. The method is used instead of
+     * initLens(...).
+     * @param initString Init string of at most 256 bytes. The example keeps it
+     * in the params and does not use it.
+     * @return TRUE if the lens controller is open or FALSE if not (the init
+     * string is too long). If FALSE is returned the lens controller is not
      * changed.
      */
-    bool initLens(LensParams& params) override;
+    [[nodiscard]] bool openLens(std::string initString) override;
 
     /**
-     * @brief Close connection.
+     * @brief Open the lens controller with a set of params. The method is used
+     * instead of openLens(...).
+     * @param params Params of the lens controller. The valid values are:
+     * positions from 0 to 65535, speeds from 0 to 100, modes 0 and 1 (logMode
+     * from 0 to 3), refocusTimeoutSec from 0 to 100000, coordinates and border
+     * of the autofocus ROI not below 0, size of the automatic autofocus ROI
+     * not below 8, focusFactorThreshold from 0 to 100, finite values of the
+     * custom params, at most 256 bytes of initString and at most 256
+     * fovPoints. The other fields can have any value.
+     * @return TRUE if the lens controller is open or FALSE if not (a value is
+     * not valid). If FALSE is returned the lens controller is not changed.
+     */
+    [[nodiscard]] bool initLens(LensParams& params) override;
+
+    /**
+     * @brief Close the lens controller.
      */
     void closeLens() override;
 
     /**
-     * @brief Get lens open status.
-     * @return TRUE if the lens is open or FALSE.
+     * @brief Get the open status of the lens controller.
+     * @return TRUE if the lens controller is open or FALSE if not.
      */
-    bool isLensOpen() override;
+    [[nodiscard]] bool isLensOpen() override;
 
     /**
-     * @brief Get lens connection status. Lens can be open but no response from
-     * lens hardware.
-     * @return TRUE if the lens has data exchange with lens hardware or FALSE.
+     * @brief Get the connection status. The example has no lens hardware: an
+     * open lens controller is connected.
+     * @return TRUE if the lens controller is connected or FALSE if not.
      */
-    bool isLensConnected() override;
+    [[nodiscard]] bool isLensConnected() override;
 
     /**
-     * @brief Set the lens controller param.
-     * @param id Param ID.
-     * @param value Param value. Float values are converted to int by
-     * truncation. The value is checked against the range of the param (see
-     * initLens(...)).
-     * @return TRUE if the param was set or FALSE if the param is read only,
-     * unknown or the value is not valid (NaN, infinity or out of the range).
+     * @brief Set the value of a param.
+     * @param id ID of the param.
+     * @param value Value of the param. The value of an integer param is
+     * rounded towards zero. The valid values are described in initLens(...).
+     * @return TRUE if the param is set or FALSE if not (the param is read only
+     * or unknown, or the value is not valid). If FALSE is returned the param
+     * is not changed.
      */
-    bool setParam(LensParam id, float value) override;
+    [[nodiscard]] bool setParam(LensParam id, float value) override;
 
     /**
-     * @brief Get the lens controller param.
-     * @param id Param ID.
-     * @return Param value or -1 if the param doesn't exist.
+     * @brief Get the value of a param.
+     * @param id ID of the param.
+     * @return Value of the param or -1 if the param does not exist.
      */
-    float getParam(LensParam id) override;
+    [[nodiscard]] float getParam(LensParam id) override;
 
     /**
-     * @brief Get the lens controller params.
-     * @param params Reference to LensParams object.
+     * @brief Get all params.
+     * @param params Output params object.
      */
     void getParams(LensParams& params) override;
 
     /**
-     * @brief Execute command.
-     * @param id Command ID.
-     * @param arg Command argument. The arguments of ZOOM_TO_POS,
-     * FOCUS_TO_POS and IRIS_TO_POS must be 0-65535.
-     * @return TRUE if the command executed or FALSE if the command is unknown
-     * or the argument is not valid.
+     * @brief Execute a command. The example moves nothing: a command which
+     * moves to a position sets the position, AF_START and AF_STOP set and
+     * reset the flag of the active autofocus, and the other commands change
+     * nothing.
+     * @param id ID of the command.
+     * @param arg Argument of the command. The argument of ZOOM_TO_POS,
+     * FOCUS_TO_POS and IRIS_TO_POS is a position from 0 to 65535. The other
+     * commands ignore the argument.
+     * @return TRUE if the command is executed or FALSE if not (the command is
+     * unknown or the argument is not valid).
      */
-    bool executeCommand(LensCommand id, float arg = 0) override;
+    [[nodiscard]] bool executeCommand(
+            LensCommand id, float arg = 0.0f) override;
 
     /**
-     * @brief Add video frame for auto focus purposes. The example doesn't
-     * support autofocus algorithms: the frame is ignored.
-     * @param frame Video frame object.
+     * @brief Add a video frame for the autofocus. The example has no
+     * autofocus: the frame is ignored.
+     * @param frame Video frame.
      */
-    void addVideoFrame(rapidpixel::Frame& frame) override;
+    void addVideoFrame(Frame& frame) override;
 
     /**
-     * @brief Decode and execute command.
-     * @param data Pointer to command data.
-     * @param size Size of data.
-     * @return TRUE if command decoded and executed or FALSE if not.
+     * @brief Decode a command and execute it.
+     * @param data Pointer to the encoded command of size bytes. Must not be
+     * nullptr. The pointer is used only during the call.
+     * @param size Size of the encoded command, bytes.
+     * @return TRUE if the command is decoded and executed or FALSE if not (see
+     * Lens::decodeCommand(...), setParam(...) and executeCommand(...)).
      */
-    bool decodeAndExecuteCommand(uint8_t* data, int size) override;
+    [[nodiscard]] bool decodeAndExecuteCommand(
+            uint8_t* data, int32_t size) override;
 
 private:
 
-    /// Lens parameters structure (Default params). Protected by
-    /// m_paramsMutex.
-    LensParams m_params;
+    /// Params of the lens controller. Protected by m_paramsMutex.
+    LensParams m_params{};
     /// Mutex to protect m_params.
-    std::mutex m_paramsMutex;
+    std::mutex m_paramsMutex{};
 };
 }
+
+#endif
