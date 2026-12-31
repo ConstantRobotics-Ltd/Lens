@@ -80,6 +80,8 @@ constexpr size_t VALUE_SIZE{4U};
 constexpr int32_t RANDOM_PARAMS_NUMBER{3000};
 /// Number of damaged data samples in the damaged data test.
 constexpr int32_t DAMAGED_SAMPLES_NUMBER{30000};
+/// Number of the kinds of damaged data: one of them is random data.
+constexpr uint32_t DAMAGE_KINDS_NUMBER{8U};
 /// Number of bytes added after valid data in the tests.
 constexpr size_t EXTRA_BYTES_NUMBER{8U};
 /// ID of a frame.
@@ -1185,7 +1187,7 @@ void addField(Data& data, const Field& field)
 /// cut, or all bytes are random.
 [[nodiscard]] Data makeDamagedData(TestRandom& random)
 {
-    const uint32_t mode{random.nextNumber(8U)};
+    const uint32_t mode{random.nextNumber(DAMAGE_KINDS_NUMBER)};
     const rapidpixel::LensParams params{makeRandomParams(random)};
     const uint32_t maskLimit{2U + random.nextNumber(4U)};
     Data data{makeData(params, makeRandomMask(random, maskLimit))};
