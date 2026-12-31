@@ -887,9 +887,7 @@ void addField(Data& data, const Field& field)
     Data buffer(MAX_ENCODED_SIZE, FILL_BYTE);
     int32_t size{SIZE_BEFORE_CALL};
     rapidpixel::LensParamsMask usedMask{mask};
-    rapidpixel::LensParams usedParams{params};
-    if (!usedParams.encode(buffer.data(), MAX_ENCODED_SIZE_INT, size,
-                           &usedMask))
+    if (!params.encode(buffer.data(), MAX_ENCODED_SIZE_INT, size, &usedMask))
     {
         return fail(name + ": params are not encoded");
     }
@@ -1014,7 +1012,7 @@ void addField(Data& data, const Field& field)
 /// written and the size is 0.
 [[nodiscard]] bool encodeBufferTest()
 {
-    rapidpixel::LensParams params{makeNumberedParams()};
+    const rapidpixel::LensParams params{makeNumberedParams()};
     int32_t size{SIZE_BEFORE_CALL};
     bool passed{true};
     if (params.encode(nullptr, MAX_ENCODED_SIZE_INT, size))

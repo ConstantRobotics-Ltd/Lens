@@ -47,7 +47,7 @@ void require(bool property) noexcept
 
 
 /// Encode all fields of the params.
-[[nodiscard]] EncodedParams encodeAll(rapidpixel::LensParams& params)
+[[nodiscard]] EncodedParams encodeAll(const rapidpixel::LensParams& params)
 {
     EncodedParams encoded{};
     require(params.encode(encoded.data.data(),

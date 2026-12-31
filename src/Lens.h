@@ -446,7 +446,7 @@ public:
      * buffer is not changed.
      */
     [[nodiscard]] bool encode(uint8_t* data, int32_t bufferSize, int32_t& size,
-                              LensParamsMask* mask = nullptr);
+                              LensParamsMask* mask = nullptr) const;
 
     /**
      * @brief Decode (deserialize) params encoded by encode(...) method.
