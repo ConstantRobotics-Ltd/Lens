@@ -1,5 +1,4 @@
 #include "Lens.h"
-#include "LensVersion.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -7,26 +6,26 @@
 #include <new>
 #include <string>
 #include <utility>
+#include "LensVersion.h"
 
 
 
 namespace
 {
-// Encoded data stores int and float fields as raw 4 bytes values.
-static_assert(sizeof(int) == 4, "int must be 4 bytes");
+// Encoded data stores int32_t and float fields as raw 4 bytes values.
 static_assert(sizeof(float) == 4, "float must be 4 bytes");
 
-/// Size of an int or float field in the encoded data, bytes.
-constexpr int VALUE_SIZE{4};
+/// Size of an int32_t or float field in the encoded data, bytes.
+constexpr int32_t VALUE_SIZE{4};
 /// Size of a bool field in the encoded data, bytes.
-constexpr int FLAG_SIZE{1};
+constexpr int32_t FLAG_SIZE{1};
 /// Number of the params which can be encoded: one for each field of the
 /// params mask.
-constexpr int FIELDS_NUMBER{50};
+constexpr int32_t FIELDS_NUMBER{50};
 /// Number of bool fields (they use FLAG_SIZE bytes in the encoded data).
-constexpr int FLAGS_NUMBER{3};
-/// Number of int and float fields (they use VALUE_SIZE bytes).
-constexpr int VALUES_NUMBER{FIELDS_NUMBER - FLAGS_NUMBER};
+constexpr int32_t FLAGS_NUMBER{3};
+/// Number of int32_t and float fields (they use VALUE_SIZE bytes).
+constexpr int32_t VALUES_NUMBER{FIELDS_NUMBER - FLAGS_NUMBER};
 static_assert(sizeof(rapidpixel::LensParamsMask) == FIELDS_NUMBER,
               "wrong number of params mask fields");
 
@@ -34,31 +33,31 @@ static_assert(sizeof(rapidpixel::LensParamsMask) == FIELDS_NUMBER,
 constexpr uint8_t PARAMS_DATA_TYPE{0x02};
 /// Position of the Major version in the encoded params. The Minor version
 /// follows it.
-constexpr int PARAMS_VERSION_POS{1};
+constexpr int32_t PARAMS_VERSION_POS{1};
 /// Position of the params mask in the encoded params.
-constexpr int PARAMS_MASK_POS{3};
+constexpr int32_t PARAMS_MASK_POS{3};
 /// Number of bits in a byte of the params mask.
-constexpr int MASK_BYTE_BITS{8};
+constexpr int32_t MASK_BYTE_BITS{8};
 /// Bit of the first field of a mask byte: the most significant bit.
-constexpr unsigned int MASK_FIRST_BIT{0x80U};
+constexpr uint32_t MASK_FIRST_BIT{0x80U};
 /// Size of the params mask: one bit for each field, the first field uses the
 /// most significant bit of the first byte.
-constexpr int PARAMS_MASK_SIZE{(FIELDS_NUMBER + MASK_BYTE_BITS - 1) /
-                               MASK_BYTE_BITS};
+constexpr int32_t PARAMS_MASK_SIZE{
+    ((FIELDS_NUMBER + MASK_BYTE_BITS) - 1) / MASK_BYTE_BITS};
 /// Number of the bits of the last mask byte which belong to fields.
-constexpr int LAST_MASK_BYTE_BITS{
-    FIELDS_NUMBER - (PARAMS_MASK_SIZE - 1) * MASK_BYTE_BITS};
+constexpr int32_t LAST_MASK_BYTE_BITS{
+    FIELDS_NUMBER - ((PARAMS_MASK_SIZE - 1) * MASK_BYTE_BITS)};
 /// Bits of the last mask byte which don't belong to any field. They must be
 /// zero: a set bit means that the data has a field which is unknown to the
 /// decoder, so the layout of the data can't be recognized.
 constexpr uint8_t PARAMS_RESERVED_MASK_BITS{
     static_cast<uint8_t>(0xFFU >> LAST_MASK_BYTE_BITS)};
 /// Size of the encoded params header: data type, version and mask.
-constexpr int PARAMS_HEADER_SIZE{PARAMS_MASK_POS + PARAMS_MASK_SIZE};
+constexpr int32_t PARAMS_HEADER_SIZE{PARAMS_MASK_POS + PARAMS_MASK_SIZE};
 /// Maximum size of the encoded params (all fields encoded).
-constexpr int PARAMS_MAX_SIZE{PARAMS_HEADER_SIZE +
-                              VALUES_NUMBER * VALUE_SIZE +
-                              FLAGS_NUMBER * FLAG_SIZE};
+constexpr int32_t PARAMS_MAX_SIZE{
+    PARAMS_HEADER_SIZE + (VALUES_NUMBER * VALUE_SIZE) +
+    (FLAGS_NUMBER * FLAG_SIZE)};
 static_assert(PARAMS_MASK_SIZE == 7, "wrong size of params mask");
 static_assert(PARAMS_RESERVED_MASK_BITS == 0x3F, "wrong reserved mask bits");
 static_assert(PARAMS_MAX_SIZE == 201, "wrong size of encoded params");
@@ -69,32 +68,34 @@ constexpr uint8_t COMMAND_DATA_TYPE{0x00};
 constexpr uint8_t SET_PARAM_DATA_TYPE{0x01};
 /// Position of the Major version in the encoded command. The Minor version
 /// follows it.
-constexpr int COMMAND_VERSION_POS{1};
+constexpr int32_t COMMAND_VERSION_POS{1};
 /// Position of the command or param ID in the encoded command.
-constexpr int COMMAND_ID_POS{3};
+constexpr int32_t COMMAND_ID_POS{3};
 /// Position of the command argument or param value in the encoded command.
-constexpr int COMMAND_VALUE_POS{7};
+constexpr int32_t COMMAND_VALUE_POS{7};
 /// Size of the encoded command and of the encoded set param command: data
 /// type, version, ID and value. The size is fixed.
-constexpr int COMMAND_SIZE{11};
-static_assert(COMMAND_VALUE_POS + VALUE_SIZE == COMMAND_SIZE,
+constexpr int32_t COMMAND_SIZE{11};
+static_assert((COMMAND_VALUE_POS + VALUE_SIZE) == COMMAND_SIZE,
               "wrong size of encoded command");
 
 /// The first and the last valid command ID (see LensCommand enum).
-constexpr int FIRST_COMMAND_ID{
-    static_cast<int>(rapidpixel::LensCommand::ZOOM_TELE)};
-constexpr int LAST_COMMAND_ID{
-    static_cast<int>(rapidpixel::LensCommand::DETECT_HW_RANGES)};
+constexpr int32_t FIRST_COMMAND_ID{
+    static_cast<int32_t>(rapidpixel::LensCommand::ZOOM_TELE)};
+constexpr int32_t LAST_COMMAND_ID{
+    static_cast<int32_t>(rapidpixel::LensCommand::DETECT_HW_RANGES)};
 /// The first and the last valid param ID (see LensParam enum).
-constexpr int FIRST_PARAM_ID{static_cast<int>(rapidpixel::LensParam::ZOOM_POS)};
-constexpr int LAST_PARAM_ID{static_cast<int>(rapidpixel::LensParam::CUSTOM_3)};
+constexpr int32_t FIRST_PARAM_ID{
+    static_cast<int32_t>(rapidpixel::LensParam::ZOOM_POS)};
+constexpr int32_t LAST_PARAM_ID{
+    static_cast<int32_t>(rapidpixel::LensParam::CUSTOM_3)};
 
 /// Result of Lens::decodeCommand(...): command decoded.
-constexpr int COMMAND_DECODED{0};
+constexpr int32_t COMMAND_DECODED{0};
 /// Result of Lens::decodeCommand(...): set param command decoded.
-constexpr int SET_PARAM_DECODED{1};
+constexpr int32_t SET_PARAM_DECODED{1};
 /// Result of Lens::decodeCommand(...): error.
-constexpr int DECODE_ERROR{-1};
+constexpr int32_t DECODE_ERROR{-1};
 
 
 
@@ -104,7 +105,7 @@ struct FieldRef
     /// Pointer to the field of a LensParams object.
     void* value{nullptr};
     /// Size of the field in the encoded data: VALUE_SIZE or FLAG_SIZE.
-    int size{0};
+    int32_t size{0};
 };
 
 
@@ -195,7 +196,7 @@ std::array<const bool*, FIELDS_NUMBER> makeFlagTable(
 
 
 /// Get the index of the mask byte which contains the bit of a field.
-int maskByteIndex(int fieldIndex)
+int32_t maskByteIndex(int32_t fieldIndex)
 {
     return fieldIndex / MASK_BYTE_BITS;
 }
@@ -204,7 +205,7 @@ int maskByteIndex(int fieldIndex)
 
 /// Get the bit of a field inside its mask byte. The first field of each mask
 /// byte uses the most significant bit.
-uint8_t maskBit(int fieldIndex)
+uint8_t maskBit(int32_t fieldIndex)
 {
     return static_cast<uint8_t>(
                 MASK_FIRST_BIT >> (fieldIndex % MASK_BYTE_BITS));
@@ -215,7 +216,7 @@ uint8_t maskBit(int fieldIndex)
 /// Fill the header of an encoded command or set param command and the data
 /// (ID and value). The buffer must be valid for COMMAND_SIZE bytes.
 void encodeCommandData(
-        uint8_t* data, uint8_t dataType, int id, float value)
+        uint8_t* data, uint8_t dataType, int32_t id, float value)
 {
     data[0] = dataType;
     data[COMMAND_VERSION_POS] = static_cast<uint8_t>(LENS_MAJOR_VERSION);
@@ -228,22 +229,23 @@ void encodeCommandData(
 
 
 bool rapidpixel::LensParams::encode(
-        uint8_t* data, int bufferSize, int& size, LensParamsMask* mask)
+        uint8_t* data, int32_t bufferSize, int32_t& size, LensParamsMask* mask)
 {
     // The size is 0 unless the params are encoded.
     size = 0;
 
     // Check pointer and buffer size: the buffer must be able to keep all
     // params, regardless of the mask.
-    if (data == nullptr || bufferSize < PARAMS_MAX_SIZE)
+    if ((data == nullptr) || (bufferSize < PARAMS_MAX_SIZE))
     {
         return false;
     }
 
     // Set mask: all params are encoded by default.
-    const LensParamsMask defaultMask;
-    const auto flags = makeFlagTable(mask == nullptr ? defaultMask : *mask);
-    const auto fields = makeFieldTable(*this);
+    const LensParamsMask defaultMask{};
+    const std::array<const bool*, FIELDS_NUMBER> flags{
+        makeFlagTable((mask == nullptr) ? defaultMask : *mask)};
+    const std::array<FieldRef, FIELDS_NUMBER> fields{makeFieldTable(*this)};
 
     // Encode header: data type, version, mask (set bit by bit below).
     data[0] = PARAMS_DATA_TYPE;
@@ -252,8 +254,8 @@ bool rapidpixel::LensParams::encode(
     std::memset(&data[PARAMS_MASK_POS], 0, PARAMS_MASK_SIZE);
 
     // Encode values of the selected params.
-    int pos = PARAMS_HEADER_SIZE;
-    for (int i = 0; i < FIELDS_NUMBER; ++i)
+    int32_t pos{PARAMS_HEADER_SIZE};
+    for (int32_t i{0}; i < FIELDS_NUMBER; ++i)
     {
         if (!*flags[static_cast<size_t>(i)])
         {
@@ -282,18 +284,18 @@ bool rapidpixel::LensParams::encode(
 
 
 
-bool rapidpixel::LensParams::decode(uint8_t* data, int dataSize)
+bool rapidpixel::LensParams::decode(uint8_t* data, int32_t dataSize)
 {
     // Check pointer and data size (header must be complete).
-    if (data == nullptr || dataSize < PARAMS_HEADER_SIZE)
+    if ((data == nullptr) || (dataSize < PARAMS_HEADER_SIZE))
     {
         return false;
     }
 
     // Check data type and version.
-    if (data[0] != PARAMS_DATA_TYPE ||
-        data[PARAMS_VERSION_POS] != LENS_MAJOR_VERSION ||
-        data[PARAMS_VERSION_POS + 1] != LENS_MINOR_VERSION)
+    if ((data[0] != PARAMS_DATA_TYPE) ||
+        (data[PARAMS_VERSION_POS] != LENS_MAJOR_VERSION) ||
+        (data[PARAMS_VERSION_POS + 1] != LENS_MINOR_VERSION))
     {
         return false;
     }
@@ -310,17 +312,17 @@ bool rapidpixel::LensParams::decode(uint8_t* data, int dataSize)
     // init string: an allocation failure is reported as a decoding failure.
     try
     {
-        LensParams result;
+        LensParams result{};
         result.initString.clear();
-        const auto fields = makeFieldTable(result);
-        int pos = PARAMS_HEADER_SIZE;
-        for (int i = 0; i < FIELDS_NUMBER; ++i)
+        const std::array<FieldRef, FIELDS_NUMBER> fields{
+            makeFieldTable(result)};
+        int32_t pos{PARAMS_HEADER_SIZE};
+        for (int32_t i{0}; i < FIELDS_NUMBER; ++i)
         {
             const FieldRef& field = fields[static_cast<size_t>(i)];
-            const bool encoded =
-                    (data[PARAMS_MASK_POS + maskByteIndex(i)] &
-                     maskBit(i)) != 0;
-            if (!encoded)
+            const bool isEncoded{
+                (data[PARAMS_MASK_POS + maskByteIndex(i)] & maskBit(i)) != 0};
+            if (!isEncoded)
             {
                 // Params which are not encoded are zero.
                 std::memset(field.value, 0, static_cast<size_t>(field.size));
@@ -329,7 +331,7 @@ bool rapidpixel::LensParams::decode(uint8_t* data, int dataSize)
 
             // Check that the value is inside the data. The position never
             // exceeds the data size.
-            if (dataSize - pos < field.size)
+            if ((dataSize - pos) < field.size)
             {
                 return false;
             }
@@ -357,19 +359,15 @@ bool rapidpixel::LensParams::decode(uint8_t* data, int dataSize)
 
 
 
-rapidpixel::Lens::~Lens() = default;
-
-
-
 std::string rapidpixel::Lens::getVersion()
 {
-    return LENS_VERSION;
+    return std::string{LENS_VERSION};
 }
 
 
 
 void rapidpixel::Lens::encodeSetParamCommand(
-        uint8_t* data, int& size, LensParam id, float value)
+        uint8_t* data, int32_t& size, LensParam id, float value)
 {
     // The size is 0 unless the command is encoded.
     size = 0;
@@ -378,14 +376,15 @@ void rapidpixel::Lens::encodeSetParamCommand(
         return;
     }
 
-    encodeCommandData(data, SET_PARAM_DATA_TYPE, static_cast<int>(id), value);
+    encodeCommandData(data, SET_PARAM_DATA_TYPE, static_cast<int32_t>(id),
+                      value);
     size = COMMAND_SIZE;
 }
 
 
 
 void rapidpixel::Lens::encodeCommand(
-        uint8_t* data, int& size, LensCommand id, float arg)
+        uint8_t* data, int32_t& size, LensCommand id, float arg)
 {
     // The size is 0 unless the command is encoded.
     size = 0;
@@ -394,34 +393,32 @@ void rapidpixel::Lens::encodeCommand(
         return;
     }
 
-    encodeCommandData(data, COMMAND_DATA_TYPE, static_cast<int>(id), arg);
+    encodeCommandData(data, COMMAND_DATA_TYPE, static_cast<int32_t>(id), arg);
     size = COMMAND_SIZE;
 }
 
 
 
-int rapidpixel::Lens::decodeCommand(uint8_t* data,
-                                    int size,
-                                    LensParam& paramId,
-                                    LensCommand& commandId,
-                                    float& value)
+int32_t rapidpixel::Lens::decodeCommand(
+        uint8_t* data, int32_t size, LensParam& paramId,
+        LensCommand& commandId, float& value)
 {
     // Check pointer and size: the size of the command is fixed.
-    if (data == nullptr || size != COMMAND_SIZE)
+    if ((data == nullptr) || (size != COMMAND_SIZE))
     {
         return DECODE_ERROR;
     }
 
     // Check version.
-    if (data[COMMAND_VERSION_POS] != LENS_MAJOR_VERSION ||
-        data[COMMAND_VERSION_POS + 1] != LENS_MINOR_VERSION)
+    if ((data[COMMAND_VERSION_POS] != LENS_MAJOR_VERSION) ||
+        (data[COMMAND_VERSION_POS + 1] != LENS_MINOR_VERSION))
     {
         return DECODE_ERROR;
     }
 
     // Extract data. Output arguments are not changed until the ID is checked.
-    int id = 0;
-    float decodedValue = 0.0f;
+    int32_t id{0};
+    float decodedValue{0.0f};
     std::memcpy(&id, &data[COMMAND_ID_POS], VALUE_SIZE);
     std::memcpy(&decodedValue, &data[COMMAND_VALUE_POS], VALUE_SIZE);
 
@@ -429,7 +426,7 @@ int rapidpixel::Lens::decodeCommand(uint8_t* data,
     // passed to the lens controller implementation.
     if (data[0] == COMMAND_DATA_TYPE)
     {
-        if (id < FIRST_COMMAND_ID || id > LAST_COMMAND_ID)
+        if ((id < FIRST_COMMAND_ID) || (id > LAST_COMMAND_ID))
         {
             return DECODE_ERROR;
         }
@@ -439,7 +436,7 @@ int rapidpixel::Lens::decodeCommand(uint8_t* data,
     }
     if (data[0] == SET_PARAM_DATA_TYPE)
     {
-        if (id < FIRST_PARAM_ID || id > LAST_PARAM_ID)
+        if ((id < FIRST_PARAM_ID) || (id > LAST_PARAM_ID))
         {
             return DECODE_ERROR;
         }

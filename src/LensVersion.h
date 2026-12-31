@@ -1,7 +1,10 @@
-#pragma once
+#ifndef RAPIDPIXEL_LENSVERSION_H
+#define RAPIDPIXEL_LENSVERSION_H
 
 #define LENS_MAJOR_VERSION 4
 #define LENS_MINOR_VERSION 4
 #define LENS_PATCH_VERSION 6
 
 #define LENS_VERSION "4.4.6"
+
+#endif
