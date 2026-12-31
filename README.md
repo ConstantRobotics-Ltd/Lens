@@ -2,7 +2,7 @@
 
 
 
-# **Lens interface C++ library**
+# **Lens C++ library**
 
 **v4.4.6**
 
@@ -13,8 +13,8 @@
 - [Overview](#overview)
 - [Versions](#versions)
 - [Library files](#library-files)
-- [Lens interface class description](#lens-interface-class-description)
-  - [Class declaration](#lens-class-declaration)
+- [Lens class description](#lens-class-description)
+  - [Lens class declaration](#lens-class-declaration)
   - [getVersion method](#getversion-method)
   - [openLens method](#openlens-method)
   - [initLens method](#initlens-method)
@@ -33,10 +33,12 @@
 - [Data structures](#data-structures)
   - [LensCommand enum](#lenscommand-enum)
   - [LensParam enum](#lensparam-enum)
+  - [FovPoint class](#fovpoint-class)
+  - [LensParamsMask struct](#lensparamsmask-struct)
 - [LensParams class description](#lensparams-class-description)
   - [LensParams class declaration](#lensparams-class-declaration)
-  - [Serialize lens params](#serialize-lens-params)
-  - [Deserialize lens params](#deserialize-lens-params)
+  - [Serialize params](#serialize-params)
+  - [Deserialize params](#deserialize-params)
   - [Read params from JSON file and write to JSON file](#read-params-from-json-file-and-write-to-json-file)
 - [Build and connect to your project](#build-and-connect-to-your-project)
   - [Build stand alone](#build-stand-alone)
@@ -44,12 +46,13 @@
   - [Connect to your project](#connect-to-your-project)
 - [Portability](#portability)
 - [How to make custom implementation](#how-to-make-custom-implementation)
+- [Example](#example)
 
 
 
 # Overview
 
-**Lens** C++ library provides standard interface as well defines data structures and rules for different lens controllers. **Lens** class allows you to create a single set of functions and commands for different lens controllers. In this way the **Lens** class creates a program abstraction from the lens hardware features. **Lens** interface class doesn't do anything, just provides interface and provides methods to encode / decode commands and encode / decode params. Different lens controller classes inherit interface form **Lens** C++ class. **Lens.h** file contains list of data structures ([LensCommand](#lenscommand-enum) enum, [LensParam](#lensparam-enum) enum and [LensParams](#lensparams-class-description) class) and [Lens](#lens-interface-class-description) class declaration. [LensCommand](#lenscommand-enum) enum contains IDs of commands supported by [Lens](#lens-interface-class-description) class. [LensParam](#lensparam-enum) enum contains IDs of params supported by **Lens** class. [LensParams](#lensparams-class-description) class contains fields for lens parameters values and provides methods to encode/decode and read/write lens parameters from JSON file. All lens controllers should include params and commands listed in **Lens.h** file. Lens interface class depends on [Frame](https://rapidpixel.constantrobotics.com/docs/Service/Frame.html) class (describes video frame and video frame data structures, necessary for autofocus functions) and [ConfigReader](https://rapidpixel.constantrobotics.com/docs/Service/ConfigReader.html) library (provides methods to read / write JSON config files). The repository doesn't contain these libraries: they must be placed next to the **Lens** repository (see [Build and connect to your project](#build-and-connect-to-your-project) section). It uses C++17 standard.
+The **Lens** library is the common interface of lens controllers. A lens controller is a class which controls the zoom, the focus and the iris of one kind of lens hardware. It inherits the **Lens** class, and a program uses all lens controllers with the same methods, commands and parameters: a program which works with one lens works with another lens. The **Lens** class has no code for lens hardware. The library also encodes commands and parameters into data and decodes them, for example to control a lens from another computer, and reads and writes the parameters in the JSON format. The file **Lens.h** declares the **Lens** class, the enumerations [LensCommand](#lenscommand-enum) (IDs of the commands) and [LensParam](#lensparam-enum) (IDs of the parameters), the class [LensParams](#lensparams-class-description) (values of all parameters) and the structure [LensParamsMask](#lensparamsmask-struct). The library uses the C++17 standard and depends on the libraries [Frame](https://rapidpixel.constantrobotics.com/docs/Service/Frame.html) (video frames for the autofocus) and [ConfigReader](https://rapidpixel.constantrobotics.com/docs/Service/ConfigReader.html) (parameters in the JSON format). It is built with CMake for Linux (GCC and Clang) and for Windows (MSVC) and needs no other software in the operating system.
 
 **Lens** is general-purpose software: it is not tied to any sector or application, and the developer of a program decides what the program does with it.
 
@@ -85,180 +88,188 @@
 
 # Library files
 
-The library supplied by source code only. The user would be given a set of files in the form of a CMake project (repository). The repository structure is shown below:
+The library is a CMake project. The files of the repository:
 
 ```xml
-CMakeLists.txt -------------- Main CMake file of the library.
-README.md ------------------- Documentation of the library.
-example --------------------- Folder with an example of custom lens controller.
-    CMakeLists.txt ---------- CMake file for example of custom lens controller.
-    CustomLens.cpp ---------- C++ implementation file.
-    CustomLens.h ------------ Header with class declaration.
-    CustomLensVersion.h ----- Header file which includes class version.
-    CustomLensVersion.h.in -- CMake service file to generate version file.
-static ---------------------- Folder with images of the documentation.
-test ------------------------ Folder with test application.
-    CMakeLists.txt ---------- CMake file for test application.
-    main.cpp ---------------- Source code file of test application.
-src ------------------------- Folder with source code of the library.
-    CMakeLists.txt ---------- CMake file of the library.
-    Lens.cpp ---------------- C++ implementation file.
-    Lens.h ------------------ Header file which includes Lens class declaration.
-    LensVersion.h ----------- Header file which includes version of the library.
-    LensVersion.h.in -------- CMake service file to generate version file.
+CMakeLists.txt ------------------- Main CMake file of the repository.
+README.md ------------------------ Documentation of the library.
+.clang-tidy ---------------------- Configuration of the static analysis.
+.gitignore ----------------------- List of files which are not stored in the repository.
+src ------------------------------ Source code of the library.
+    CMakeLists.txt --------------- CMake file of the library.
+    Lens.h ----------------------- Header file with the interface class and the data structures.
+    Lens.cpp --------------------- Source code file of the library.
+    LensVersion.h ---------------- Header file with the version of the library.
+    LensVersion.h.in ------------- File for CMake to generate the version header file.
+test ----------------------------- Test application.
+    CMakeLists.txt --------------- CMake file of the test application.
+    main.cpp --------------------- Source code file of the test application.
+    fuzz ------------------------- Fuzz targets.
+        CMakeLists.txt ----------- CMake file of the fuzz targets.
+        FuzzDecode.cpp ----------- Fuzz target of the LensParams::decode(...) method.
+        FuzzDecodeCommand.cpp ---- Fuzz target of the Lens::decodeCommand(...) method.
+example -------------------------- Example of a lens controller and of its usage.
+    CMakeLists.txt --------------- CMake file of the example.
+    CustomLens.h ----------------- Header file of the example of a lens controller.
+    CustomLens.cpp --------------- Source code file of the example of a lens controller.
+    CustomLensVersion.h ---------- Header file with the version of the example.
+    CustomLensVersion.h.in ------- File for CMake to generate the version header file.
+    main.cpp --------------------- Source code file of the program which uses the lens controller.
+static --------------------------- Images of the documentation.
+    lens_web_logo.png ------------ Image at the beginning of this document.
 ```
 
 
 
-# Lens interface class description
+# Lens class description
 
 
 
 ## Lens class declaration
 
-**Lens** interface class declared in **Lens.h** file. Class declaration:
+The **Lens** class is declared in the **Lens.h** file in the namespace **rapidpixel**. It is an abstract class without data: a program makes an object of a class which inherits it (see [How to make custom implementation](#how-to-make-custom-implementation)). The static methods can be called from any thread and do not wait. The other methods are defined by the lens controller: they must be safe for calls from several threads, and how long they can wait depends on the lens hardware. Class declaration:
 
 ```cpp
-namespace rapidpixel
-{
-/// Lens controller interface class.
 class Lens
 {
 public:
 
-    /// Class destructor.
-    virtual ~Lens();
+    /// Destructor.
+    virtual ~Lens() = default;
 
-    /// Get lens class version.
-    static std::string getVersion();
+    /// Get the version of the library.
+    [[nodiscard]] static std::string getVersion();
 
-    /// Open lens controller.
-    virtual bool openLens(std::string initString) = 0;
+    /// Open the lens controller.
+    [[nodiscard]] virtual bool openLens(std::string initString) = 0;
 
-    /// Init lens controller by set of parameters.
-    virtual bool initLens(LensParams& params) = 0;
+    /// Open the lens controller with a set of params.
+    [[nodiscard]] virtual bool initLens(LensParams& params) = 0;
 
-    /// Close connection.
+    /// Close the lens controller.
     virtual void closeLens() = 0;
 
-    /// Get lens open status.
-    virtual bool isLensOpen() = 0;
+    /// Get the open status of the lens controller.
+    [[nodiscard]] virtual bool isLensOpen() = 0;
 
-    /// Get lens connection status.
-    virtual bool isLensConnected() = 0;
+    /// Get the connection status.
+    [[nodiscard]] virtual bool isLensConnected() = 0;
 
-    /// Set the lens controller param.
-    virtual bool setParam(LensParam id, float value) = 0;
+    /// Set the value of a param.
+    [[nodiscard]] virtual bool setParam(LensParam id, float value) = 0;
 
-    /// Get the lens controller param.
-    virtual float getParam(LensParam id) = 0;
+    /// Get the value of a param.
+    [[nodiscard]] virtual float getParam(LensParam id) = 0;
 
-    /// Get the lens controller params.
+    /// Get all params.
     virtual void getParams(LensParams& params) = 0;
 
-    /// Execute command.
-    virtual bool executeCommand(LensCommand id, float arg = 0) = 0;
+    /// Execute a command.
+    [[nodiscard]] virtual bool executeCommand(
+            LensCommand id, float arg = 0.0f) = 0;
 
-    /// Add video frame for auto focus purposes.
-    virtual void addVideoFrame(rapidpixel::Frame& frame) = 0;
+    /// Add a video frame for the autofocus.
+    virtual void addVideoFrame(Frame& frame) = 0;
 
-    /// Encode set param command.
+    /// Encode a command which sets a param.
     static void encodeSetParamCommand(
-            uint8_t* data, int& size, LensParam id, float value);
+            uint8_t* data, int32_t& size, LensParam id, float value);
 
-    /// Encode command.
+    /// Encode a command.
     static void encodeCommand(
-            uint8_t* data, int& size, LensCommand id, float arg = 0.0f);
+            uint8_t* data, int32_t& size, LensCommand id, float arg = 0.0f);
 
-    /// Decode command.
-    static int decodeCommand(uint8_t* data,
-                             int size,
-                             LensParam& paramId,
-                             LensCommand& commandId,
-                             float& value);
+    /// Decode a command encoded by encodeCommand(...) or
+    /// encodeSetParamCommand(...) method.
+    [[nodiscard]] static int32_t decodeCommand(
+            uint8_t* data, int32_t size, LensParam& paramId,
+            LensCommand& commandId, float& value);
 
-    /// Decode and execute command.
-    virtual bool decodeAndExecuteCommand(uint8_t* data, int size) = 0;
+    /// Decode a command and execute it: a command is executed as
+    /// executeCommand(...) does, a param is set as setParam(...) does.
+    [[nodiscard]] virtual bool decodeAndExecuteCommand(
+            uint8_t* data, int32_t size) = 0;
 
 protected:
 
-    /// Default constructor. The class can be used as a base only.
+    /// Default constructor.
     Lens() = default;
 
     /// Copy constructor.
-    Lens(const Lens& src) = default;
+    Lens(const Lens&) = default;
 
     /// Move constructor.
-    Lens(Lens&& src) = default;
+    Lens(Lens&&) noexcept = default;
 
     /// Copy assignment operator.
-    Lens& operator= (const Lens& src) = default;
+    Lens& operator=(const Lens&) & = default;
 
     /// Move assignment operator.
-    Lens& operator= (Lens&& src) = default;
+    Lens& operator=(Lens&&) & noexcept = default;
 };
-}
 ```
 
 
 
 ## getVersion method
 
-The **getVersion()** method returns string of current class version. Particular lens controller can have it's own **getVersion()** method. Method declaration:
+The **getVersion()** method returns the version of the library. The method is static: it is called without an object of the class, from any thread. A lens controller can have a method **getVersion()** of its own for its own version. Method declaration:
 
 ```cpp
-static std::string getVersion();
+[[nodiscard]] static std::string getVersion();
 ```
 
-Method can be used without **Lens** class instance:
+**Returns:** string of the version in the form "MAJOR.MINOR.PATCH".
+
+Example:
 
 ```cpp
-std::cout << "Lens class version: " << rapidpixel::Lens::getVersion() << std::endl;
+std::cout << "Lens version: " << rapidpixel::Lens::getVersion() << std::endl;
 ```
 
 Console output:
 
 ```bash
-Lens class version: 4.4.6
+Lens version: 4.4.6
 ```
 
 
 
 ## openLens method
 
-The **openLens(...)** method initializes lens controller by initialization string. This method can be used instead of [initLens(...)](#initlens-method) method. **openLens(...)** method usually establish communication with lens equipment and set all other lens parameters by default. Method declaration:
+The **openLens(...)** method opens the lens controller with an initialization string. A lens controller usually connects to the lens hardware and sets all other parameters to their default values. The method is used instead of the [initLens(...)](#initlens-method) method. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
-virtual bool openLens(std::string initString) = 0;
+[[nodiscard]] virtual bool openLens(std::string initString) = 0;
 ```
 
-| Parameter  | Value                                                        |
+| Parameter  | Description                                                  |
 | ---------- | ------------------------------------------------------------ |
-| initString | Initialization string. Particular lens controller can have unique init string format. But it is recommended to use '**;**' symbol to divide parts of initialization string. Recommended initialization string format for controllers which uses serial port: **"/dev/ttyUSB0;9600;100"** ("/dev/ttyUSB0" - serial port name, "9600" - baudrate, "100" - serial port read timeout). |
+| initString | Initialization string. A lens controller can have its own format of the string, but it is recommended to divide the parts of the string by the symbol ';'. Recommended format for a controller which uses a serial port: **"/dev/ttyUSB0;9600;100"** ("/dev/ttyUSB0" - name of the serial port, "9600" - baudrate, "100" - timeout of reading from the port). |
 
-**Returns:** TRUE if the lens controller is initialized or FALSE if not.
+**Returns:** TRUE if the lens controller is open or FALSE if not.
 
 
 
 ## initLens method
 
-The **initLens(...)** method initializes lens controller by set of parameters. This method can be used instead of [openLens(...)](#openlens-method) method ([LensParams](#lensparams-class-description) class includes **initString**) when you need initialize lens controller with not default parameters. Method declaration:
+The **initLens(...)** method opens the lens controller with a set of parameters. The method is used instead of the [openLens(...)](#openlens-method) method when the parameters have other values than the default values: the initialization string is the field **initString** of the [LensParams](#lensparams-class-description) class. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
-virtual bool initLens(LensParams& params) = 0;
+[[nodiscard]] virtual bool initLens(LensParams& params) = 0;
 ```
 
-| Parameter | Value                                                        |
+| Parameter | Description                                                  |
 | --------- | ------------------------------------------------------------ |
-| params    | Parameters ([LensParams](#lensparams-class-description) class). LensParams class includes initString which used in **openLens(...)** method (see description of [LensParams](#lensparams-class-description) class). |
+| params    | Parameters of the lens controller ([LensParams](#lensparams-class-description) class). The lens controller checks the values. |
 
-**Returns:** TRUE if the lens controller initialized or FALSE if not.
+**Returns:** TRUE if the lens controller is open or FALSE if not.
 
 
 
 ## closeLens method
 
-The **closeLens()** method closes connection to lens equipment. Method declaration:
+The **closeLens()** method closes the connection to the lens hardware. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
 virtual void closeLens() = 0;
@@ -268,221 +279,284 @@ virtual void closeLens() = 0;
 
 ## isLensOpen method
 
-The **isLensOpen()** method returns lens initialization status. Open status shows if the lens controller initialized but doesn't show if lens controller has communication with lens equipment. For example, if lens has serial port lens controller connects to serial port (opens serial port file in OS) but lens can be not active (no power). In this case open status just shows that lens controller has opened serial port. Method declaration:
+The **isLensOpen()** method returns the open status. The status shows if the lens controller is open, it does not show if the lens hardware answers. For example, a lens controller opened its serial port, but the lens has no power: the open status is TRUE, the [connection status](#islensconnected-method) is FALSE. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
-virtual bool isLensOpen() = 0;
+[[nodiscard]] virtual bool isLensOpen() = 0;
 ```
 
-**Returns:** TRUE is the lens controller is initialized or FALSE if not.
+**Returns:** TRUE if the lens controller is open or FALSE if not.
 
 
 
 ## isLensConnected method
 
-The **isLensConnected()** method returns lens connection status. Connection status shows if the lens controller has data exchange with lens equipment. For example, if lens has serial port lens controller connects to serial port (opens serial port file in OS) but lens can be not active (no power). In this case connection status shows that lens controller doesn't have data exchange with lens equipment (method will return FALSE). If lens controller has data exchange with lens equipment the method will return TRUE. If lens controller not initialize the connection status always FALSE. Method declaration:
+The **isLensConnected()** method returns the connection status: it shows if the lens controller has data exchange with the lens hardware. The status of a lens controller which is not open is FALSE. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
-virtual bool isLensConnected() = 0;
+[[nodiscard]] virtual bool isLensConnected() = 0;
 ```
 
-**Returns:** TRUE if the lens controller has data exchange with lens equipment or FALSE if not.
+**Returns:** TRUE if the lens controller has data exchange with the lens hardware or FALSE if not.
 
 
 
 ## setParam method
 
-The **setParam(...)** method sets new lens parameters value. The particular implementation of the lens controller must provide thread-safe **setParam(...)** method call. This means that the **setParam(...)** method can be safely called from any thread. Method declaration:
+The **setParam(...)** method sets the value of a parameter. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
-virtual bool setParam(LensParam id, float value) = 0;
+[[nodiscard]] virtual bool setParam(LensParam id, float value) = 0;
 ```
 
 | Parameter | Description                                                  |
 | --------- | ------------------------------------------------------------ |
-| id        | Lens parameter ID according to [LensParam](#lensparam-enum) enum. |
-| value     | Lens parameter value. Value depends on parameter ID (see description of [LensParam enum](#lensparam-enum) enum). |
+| id        | ID of the parameter according to [LensParam](#lensparam-enum) enum. |
+| value     | Value of the parameter. The valid values depend on the parameter (see [LensParam](#lensparam-enum) enum) and on the lens controller. |
 
-**Returns:** TRUE if the parameter was set or FALSE if not.
+**Returns:** TRUE if the parameter is set or FALSE if not.
 
 
 
 ## getParam method
 
-The **getParam(...)** method returns lens parameter value. The particular implementation of the lens controller must provide thread-safe **getParam(...)** method call. This means that the **getParam(...)** method can be safely called from any thread. Method declaration:
+The **getParam(...)** method returns the value of a parameter. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
-virtual float getParam(LensParam id) = 0;
+[[nodiscard]] virtual float getParam(LensParam id) = 0;
 ```
 
-| Parameter | Description                                                |
-| --------- | ---------------------------------------------------------- |
-| id        | Lens parameter ID according to [LensParam](#lensparam-enum) enum. |
+| Parameter | Description                                                  |
+| --------- | ------------------------------------------------------------ |
+| id        | ID of the parameter according to [LensParam](#lensparam-enum) enum. |
 
-**Returns:** parameter value or **-1** of the parameters doesn't exist (not supported) in particular lens controller.
+**Returns:** value of the parameter or **-1** if the parameter does not exist in the lens controller.
 
 
 
 ## getParams method
 
-The **getParams(...)** method return all lens parameters. The particular implementation of the lens controller must provide thread-safe **getParams(...)** method call. This means that the **getParams(...)** method can be safely called from any thread. Method declaration:
+The **getParams(...)** method returns the values of all parameters. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
-    virtual void getParams(LensParams& params) = 0;
+virtual void getParams(LensParams& params) = 0;
 ```
 
-| Parameter | Description                                                |
-| --------- | ---------------------------------------------------------- |
-| params    | Reference to LensParams object to store params. |
+| Parameter | Description                                                  |
+| --------- | ------------------------------------------------------------ |
+| params    | Output object of the [LensParams](#lensparams-class-description) class. |
 
 
 
 ## executeCommand method
 
-The **executeCommand(...)** method executes lens action command. The particular implementation of the lens controller must provide thread-safe **executeCommand(...)** method call. This means that the **executeCommand(...)** method can be safely called from any thread. Method declaration:
+The **executeCommand(...)** method executes a command. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
-virtual bool executeCommand(LensCommand id, float arg = 0) = 0;
+[[nodiscard]] virtual bool executeCommand(
+        LensCommand id, float arg = 0.0f) = 0;
 ```
 
 | Parameter | Description                                                  |
 | --------- | ------------------------------------------------------------ |
-| id        | Lens command ID according to [LensCommand](#lenscommand-enum) enum. |
-| arg       | Lens command argument. Value depends on command ID (see description of [LensCommand](#lenscommand-enum) enum). |
+| id        | ID of the command according to [LensCommand](#lenscommand-enum) enum. |
+| arg       | Argument of the command. The commands which need an argument are described in [LensCommand](#lenscommand-enum) enum. |
 
-**Returns:** TRUE is the action command was executed (accepted by lens controller) or FALSE if not.
+**Returns:** TRUE if the command is executed (the lens controller accepted it) or FALSE if not.
 
 
 
 ## addVideoFrame method
 
-The **addVideoFrame(...)** method designed to copy video frame data to lens controller to perform autofocus algorithm. Particular lens controller may not support autofocus algorithms. To perform autofocus lens controller calculates focus factor in autofocus ROI (focus factor can be obtained with [getParam(...)](#getparam-method) method and parameters **FOCUS_FACTOR**). To calculate focus factor lens controller needs video frame. If particular lens controller supports autofocus algorithms the method **addVideoFrame(...)** should be called for each captured video frame. Method declaration:
+The **addVideoFrame(...)** method gives a video frame to a lens controller which calculates the autofocus from the video: it calculates the focus factor of the autofocus ROI (parameter **FOCUS_FACTOR**, see the [getParam(...)](#getparam-method) method). A program calls the method for every captured frame. A lens controller which has no autofocus of this kind ignores the frame. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
-virtual void addVideoFrame(rapidpixel::Frame& frame) = 0;
+virtual void addVideoFrame(Frame& frame) = 0;
 ```
 
 | Parameter | Description                                                  |
 | --------- | ------------------------------------------------------------ |
-| frame     | Video [Frame](https://rapidpixel.constantrobotics.com/docs/Service/Frame.html) object. |
+| frame     | Video frame ([Frame](https://rapidpixel.constantrobotics.com/docs/Service/Frame.html) class). The lens controller does not change the frame. |
 
 
 
 ## encodeSetParamCommand method
 
-The **encodeSetParamCommand(...)** static method designed to encode command to change any remote lens parameter. To control a lens remotely, the developer has to develop his own protocol and according to it encode the command and deliver it over the communication channel. To simplify this, the **Lens** class contains static methods for encoding the control command. The **Lens** class provides two types of commands: a parameter change command (SET_PARAM) and an action command (COMMAND). **encodeSetParamCommand(...)** designed to encode SET_PARAM command. Method declaration:
+The **encodeSetParamCommand(...)** method encodes a command which sets a parameter. A program which controls a lens on another computer sends the encoded data over its communication channel, and the program with the lens controller executes it with the [decodeAndExecuteCommand(...)](#decodeandexecutecommand-method) method. The ID and the value are not checked. The method is static: it is called without an object of the class, from any thread. Method declaration:
 
 ```cpp
-static void encodeSetParamCommand(uint8_t* data, int& size, LensParam id, float value);
+static void encodeSetParamCommand(
+        uint8_t* data, int32_t& size, LensParam id, float value);
 ```
 
 | Parameter | Description                                                  |
 | --------- | ------------------------------------------------------------ |
-| data      | Pointer to data buffer for encoded command. Must have size >= 11. Must not be nullptr. |
-| size      | Size of encoded data. Will be 11 bytes (0 if **data** is nullptr). |
-| id        | Parameter ID according to [LensParam](#lensparam-enum) enum. |
-| value     | Parameter value.                                             |
+| data      | Pointer to the buffer for the encoded command. The buffer must have at least 11 bytes: the method cannot check its size. If nullptr nothing is encoded. The pointer is used only during the call. |
+| size      | Output value: size of the encoded command. It is 11 bytes, or 0 if **data** is nullptr. |
+| id        | ID of the parameter according to [LensParam](#lensparam-enum) enum. |
+| value     | Value of the parameter.                                      |
 
-**encodeSetParamCommand(...)** is static and used without **Lens** class instance. This method used on client side (control system). Example:
+**Table 2** - Data of an encoded command. The numbers of 4 bytes are stored with the least significant byte first.
+
+| Position | Size, bytes | Value                                                        |
+| -------- | ----------- | ------------------------------------------------------------ |
+| 0        | 1           | Type of the command: **0x00** - a command ([encodeCommand(...)](#encodecommand-method) method), **0x01** - a command which sets a parameter. |
+| 1        | 1           | Major version of the library.                                |
+| 2        | 1           | Minor version of the library.                                |
+| 3        | 4           | ID: the value of [LensCommand](#lenscommand-enum) enum or of [LensParam](#lensparam-enum) enum. |
+| 7        | 4           | Argument of the command or value of the parameter: IEEE 754 single precision value. |
+
+Example:
 
 ```cpp
-// Buffer for encoded data.
-uint8_t data[11];
-// Size of encoded data.
-int size = 0;
-// Parameter value.
-float value = 10.0f;
-// Encode command.
+constexpr size_t COMMAND_SIZE{11U};
+constexpr float FOCUS_SPEED{75.0f};
+std::array<uint8_t, COMMAND_SIZE> data{};
+int32_t size{0};
 rapidpixel::Lens::encodeSetParamCommand(
-    data, size, rapidpixel::LensParam::AF_ROI_X0, value);
+        data.data(), size, rapidpixel::LensParam::FOCUS_SPEED, FOCUS_SPEED);
+std::cout << "Size of the command: " << size << " bytes" << std::endl;
+```
+
+Console output:
+
+```bash
+Size of the command: 11 bytes
 ```
 
 
 
 ## encodeCommand method
 
-The **encodeCommand(...)** static method designed to encode lens action command. To control a lens remotely, the developer has to develop his own protocol and according to it encode the command and deliver it over the communication channel. To simplify this, the **Lens** class contains static methods for encoding the control command. The **Lens** class provides two types of commands: a parameter change command (SET_PARAM) and an action command (COMMAND). **encodeCommand(...)** designed to encode COMMAND command (action command). Method declaration:
+The **encodeCommand(...)** method encodes a command. The data has the format of **Table 2**. A program which controls a lens on another computer sends the encoded data over its communication channel, and the program with the lens controller executes it with the [decodeAndExecuteCommand(...)](#decodeandexecutecommand-method) method. The ID and the argument are not checked. The method is static: it is called without an object of the class, from any thread. Method declaration:
 
 ```cpp
-static void encodeCommand(uint8_t* data, int& size, LensCommand id, float arg = 0.0f);
+static void encodeCommand(
+        uint8_t* data, int32_t& size, LensCommand id, float arg = 0.0f);
 ```
 
 | Parameter | Description                                                  |
 | --------- | ------------------------------------------------------------ |
-| data      | Pointer to data buffer for encoded command. Must have size >= 11. Must not be nullptr. |
-| size      | Size of encoded data. Will be 11 bytes (0 if **data** is nullptr). |
-| id        | Command ID according to [LensCommand](#lenscommand-enum) enum. |
-| arg       | Command argument value (value depends on command ID).        |
+| data      | Pointer to the buffer for the encoded command. The buffer must have at least 11 bytes: the method cannot check its size. If nullptr nothing is encoded. The pointer is used only during the call. |
+| size      | Output value: size of the encoded command. It is 11 bytes, or 0 if **data** is nullptr. |
+| id        | ID of the command according to [LensCommand](#lenscommand-enum) enum. |
+| arg       | Argument of the command. A command without an argument is encoded with the default value. |
 
-**encodeCommand(...)** is static and used without **Lens** class instance. This method used on client side (control system). Encoding example:
+Example:
 
 ```cpp
-// Buffer for encoded data.
-uint8_t data[11];
-// Size of encoded data.
-int size = 0;
-// Command argument value.
-float arg = 1000.0f;
-// Encode command.
+constexpr size_t COMMAND_SIZE{11U};
+constexpr float ZOOM_POS{1000.0f};
+std::array<uint8_t, COMMAND_SIZE> data{};
+int32_t size{0};
 rapidpixel::Lens::encodeCommand(
-    data, size, rapidpixel::LensCommand::ZOOM_TO_POS, arg);
+        data.data(), size, rapidpixel::LensCommand::ZOOM_TO_POS, ZOOM_POS);
+std::cout << "Size of the command: " << size << " bytes" << std::endl;
+```
+
+Console output:
+
+```bash
+Size of the command: 11 bytes
 ```
 
 
 
 ## decodeCommand method
 
-The **decodeCommand(...)** static method designed to decode command on lens controller side. To control a lens remotely, the developer has to develop his own protocol and according to it decode the command on lens controller side. To simplify this, the **Lens** interface class contains static method to decode input command (commands should be encoded by [encodeSetParamCommand(...)](#encodesetparamcommand-method) or [encodeCommand(...)](#encodecommand-method) methods). The **Lens** class provides two types of commands: a parameter change command (SET_PARAM) and an action command (COMMAND). Method declaration:
+The **decodeCommand(...)** method decodes a command which the [encodeCommand(...)](#encodecommand-method) or [encodeSetParamCommand(...)](#encodesetparamcommand-method) method encoded. The data is not trusted: the method checks the size, the type, the version and the ID before it sets the output parameters. It accepts only data whose version bytes are the major and the minor version of the library which decodes it. The value is not checked: the lens controller checks it before use. The method is static: it is called without an object of the class, from any thread. Method declaration:
 
 ```cpp
-static int decodeCommand(uint8_t* data, int size, LensParam& paramId, LensCommand& commandId, float& value);
+[[nodiscard]] static int32_t decodeCommand(
+        uint8_t* data, int32_t size, LensParam& paramId,
+        LensCommand& commandId, float& value);
 ```
 
 | Parameter | Description                                                  |
 | --------- | ------------------------------------------------------------ |
-| data      | Pointer to input command. Must not be nullptr.               |
-| size      | Size of command. Must be exactly 11 bytes.                   |
-| paramId   | Lens parameter ID according to [LensParam](#lensparam-enum) enum. After decoding SET_PARAM command the method will return parameter ID. The argument is not changed in other cases. |
-| commandId | Lens command ID according to [LensCommand](#lenscommand-enum) enum. After decoding COMMAND the method will return command ID. The argument is not changed in other cases. |
-| value     | Lens parameter value (after decoding SET_PARAM command) or lens command argument (after decoding COMMAND). The value is not checked against any range: lens controller must validate it before use. The argument is changed only if the command was decoded. |
+| data      | Pointer to the encoded command. Must not be nullptr. The method does not change the data. The pointer is used only during the call. |
+| size      | Size of the encoded command, bytes. Must be 11.              |
+| paramId   | Output value: ID of the parameter according to [LensParam](#lensparam-enum) enum. It is set only if the method returns **1**. |
+| commandId | Output value: ID of the command according to [LensCommand](#lenscommand-enum) enum. It is set only if the method returns **0**. |
+| value     | Output value: argument of the command or value of the parameter. It is not changed if the method returns **-1**. |
 
-**Returns:** **0** - in case decoding COMMAND, **1** - in case decoding SET_PARAM command or **-1** in case errors: **data** is nullptr, **size** is not 11, version (Major and Minor) of the command is not equal to the version of the library, the command type is unknown, the command ID or the parameter ID is outside of the range of [LensCommand](#lenscommand-enum) or [LensParam](#lensparam-enum) enum. If the method returns **-1** the output arguments are not changed.
+**Returns:** **0** if a command is decoded, **1** if a command which sets a parameter is decoded or **-1** if the data is not valid (the pointer is nullptr, the size is not 11 bytes, the type or the version is not the one of **Table 2**, or the ID is not an ID of [LensCommand](#lenscommand-enum) or [LensParam](#lensparam-enum) enum).
+
+Example:
+
+```cpp
+// Encode a command.
+constexpr size_t COMMAND_SIZE{11U};
+constexpr float ZOOM_POS{1000.0f};
+std::array<uint8_t, COMMAND_SIZE> data{};
+int32_t size{0};
+rapidpixel::Lens::encodeCommand(
+        data.data(), size, rapidpixel::LensCommand::ZOOM_TO_POS, ZOOM_POS);
+
+// Decode the command.
+rapidpixel::LensParam paramId{rapidpixel::LensParam::ZOOM_POS};
+rapidpixel::LensCommand commandId{rapidpixel::LensCommand::ZOOM_TELE};
+float value{0.0f};
+const int32_t result{rapidpixel::Lens::decodeCommand(
+        data.data(), size, paramId, commandId, value)};
+if ((result == 0) && (commandId == rapidpixel::LensCommand::ZOOM_TO_POS))
+{
+    std::cout << "Move zoom to position " << value << std::endl;
+}
+```
+
+Console output:
+
+```bash
+Move zoom to position 1000
+```
 
 
 
 ## decodeAndExecuteCommand method
 
-The **decodeAndExecuteCommand(...)** method decodes and executes command on lens controller side encoded by [encodeSetParamCommand(...)](#encodesetparamcommand-method) or [encodeCommand(...)](#encodecommand-method) methods. The particular implementation of the lens controller must provide thread-safe **decodeAndExecuteCommand(...)** method call. This means that the **decodeAndExecuteCommand(...)** method can be safely called from any thread. Method declaration:
+The **decodeAndExecuteCommand(...)** method decodes a command which the [encodeCommand(...)](#encodecommand-method) or [encodeSetParamCommand(...)](#encodesetparamcommand-method) method encoded and executes it: a command is executed as the [executeCommand(...)](#executecommand-method) method does, and a parameter is set as the [setParam(...)](#setparam-method) method does. A lens controller defines the method in such a way that it can be called from any thread. Method declaration:
 
 ```cpp
-virtual bool decodeAndExecuteCommand(uint8_t* data, int size) = 0;
+[[nodiscard]] virtual bool decodeAndExecuteCommand(
+        uint8_t* data, int32_t size) = 0;
 ```
 
 | Parameter | Description                                                  |
 | --------- | ------------------------------------------------------------ |
-| data      | Pointer to input command.                                    |
-| size      | Size of command. Must be 11 bytes for SET_PARAM and COMMAND. |
+| data      | Pointer to the encoded command. The pointer is used only during the call. |
+| size      | Size of the encoded command, bytes.                          |
 
-**Returns:** TRUE if command decoded (SET_PARAM or COMMAND) and executed (action command or set param command) or FALSE if the data is not a valid command (see [decodeCommand(...)](#decodecommand-method) method) or the lens controller didn't accept the command.
+**Returns:** TRUE if the command is decoded and executed or FALSE if not (the data is not a valid command, see the [decodeCommand(...)](#decodecommand-method) method, or the lens controller does not accept the command).
 
-Example of internal implementation of **decodeAndExecuteCommand(...)** method:
+The method of the lens controller in the folder **example**:
 
 ```cpp
-// Decode and execute command.
-rapidpixel::LensCommand commandId{rapidpixel::LensCommand::ZOOM_TELE};
-rapidpixel::LensParam paramId{rapidpixel::LensParam::ZOOM_POS};
-float value{0.0f};
-switch (rapidpixel::Lens::decodeCommand(data, size, paramId, commandId, value))
+bool rapidpixel::CustomLens::decodeAndExecuteCommand(
+        uint8_t* data, int32_t size)
 {
-// COMMAND.
-case 0:
-    return executeCommand(commandId, value);
-// SET_PARAM.
-case 1:
-    return setParam(paramId, value);
-// Error.
-default:
-    return false;
+    // The decoder checks the pointer, the size, the version and the ID.
+    LensCommand commandId{LensCommand::ZOOM_TELE};
+    LensParam paramId{LensParam::ZOOM_POS};
+    float value{0.0f};
+    const int32_t dataType{
+        Lens::decodeCommand(data, size, paramId, commandId, value)};
+
+    bool result{false};
+    if (dataType == 0)
+    {
+        result = executeCommand(commandId, value);
+    }
+    else if (dataType == 1)
+    {
+        result = setParam(paramId, value);
+    }
+    else
+    {
+        // The data is not a command: nothing is executed.
+    }
+
+    return result;
 }
 ```
 
@@ -494,86 +568,47 @@ default:
 
 ## LensCommand enum
 
-Enum declaration:
+The enum lists the commands of a lens controller. It is declared in the **Lens.h** file. A lens controller can support a part of the commands: the [executeCommand(...)](#executecommand-method) method returns FALSE for the others. Enum declaration:
 
 ```cpp
-namespace rapidpixel
+enum class LensCommand : int32_t
 {
-/**
- * @brief Lens commands enum.
- *
- * The IDs are consecutive and start from 1. Lens::decodeCommand(...) accepts
- * the IDs from ZOOM_TELE to the last enumerator (DETECT_HW_RANGES). A command
- * added to the enum must be placed at the end, and the check in Lens.cpp must
- * use the last enumerator.
- */
-enum class LensCommand
-{
-    /// Move zoom tele (in). Command doesn't have arguments. User should be able
-    /// to set zoom movement speed via lens parameters.
+    /// Move zoom tele (in).
     ZOOM_TELE = 1,
-    /// Move zoom wide (out). Command doesn't have arguments. User should be
-    /// able to set zoom movement speed via lens parameters.
+    /// Move zoom wide (out).
     ZOOM_WIDE,
-    /// Move zoom to position. Lens controller should have zoom range from
-    /// 0 (full wide) to 65535 (full tele) regardless of the hardware value of
-    /// the zoom position. If the minimum and maximum zoom position limits are
-    /// set by the user in the lens parameters, the range of the hardware zoom
-    /// position must be scaled to the user space 0-65535 range.
-    /// Command argument: zoom position 0-65535. User should be able to set zoom
-    /// movement speed via lens parameters.
+    /// Move zoom to position.
     ZOOM_TO_POS,
     /// Stop zoom moving including stop zoom to position command.
     ZOOM_STOP,
-    /// Move focus far. Command doesn't have arguments. User should be able to
-    /// set focus movement speed via lens parameters.
+    /// Move focus far.
     FOCUS_FAR,
-    /// Move focus near. Command doesn't have arguments. User should be able to
-    /// set focus movement speed via lens parameters.
+    /// Move focus near.
     FOCUS_NEAR,
-    /// Move focus to position. Lens controller should have focus range from 0
-    /// (full near) to 65535 (full far) regardless of the hardware value of the
-    /// focus position. If the minimum and maximum focus position limits are
-    /// set by the user in the lens parameters, the range of the hardware focus
-    /// position must be scaled to the 0-65535 user space range.
-    /// Command argument: focus position 0-65535. User should be able to set
-    /// focus movement speed via lens parameters.
+    /// Move focus to position.
     FOCUS_TO_POS,
     /// Stop focus moving including stop focus to position command.
     FOCUS_STOP,
-    /// Move iris open. Command doesn't have arguments. User should be able to
-    /// set iris movement speed via lens parameters.
+    /// Move iris open.
     IRIS_OPEN,
-    /// Move iris close. Command doesn't have arguments. User should be able
-    /// to set iris movement speed via lens parameters.
+    /// Move iris close.
     IRIS_CLOSE,
-    /// Move iris to position. Lens controller should have iris range
-    /// from 0 (full close) to 65535 (full far) regardless of the hardware
-    /// value of the iris position. If the minimum and maximum iris position
-    /// limits are set by the user in the lens parameters, the range of the
-    /// hardware iris position must be scaled to the 0-65535 user space range.
-    /// Command argument: iris position 0-65535. User should be able to set
-    /// iris movement speed via lens parameters.
+    /// Move iris to position.
     IRIS_TO_POS,
     /// Stop iris moving including stop iris to position command.
-    /// Command doesn't have arguments.
     IRIS_STOP,
-    /// Start autofocus.  Command doesn't have arguments.
+    /// Start autofocus.
     AF_START,
-    /// Stop autofocus.  Command doesn't have arguments.
+    /// Stop autofocus.
     AF_STOP,
     /// Restart lens controller.
     RESTART,
-    /// Detect zoom and focus hardware ranges. After execution this command the
-    /// lens controller should automatically set at least parameters
-    /// (LensParam enum): ZOOM_HW_TELE_LIMIT, ZOOM_HW_WIDE_LIMIT,
-    /// FOCUS_HW_FAR_LIMIT and FOCUS_HW_NEAR_LIMIT.
+    /// Detect zoom and focus hardware ranges.
     DETECT_HW_RANGES
 };
-}
 ```
 
-**Table 2** - Lens commands description. Some commands may be unsupported by particular lens controller.
+**Table 3** - Commands of a lens controller.
 
 | Command          | Description                                                  |
 | ---------------- | ------------------------------------------------------------ |
@@ -587,273 +622,136 @@ enum class LensCommand
 | FOCUS_STOP       | Stop focus moving including stop focus to position command.  |
 | IRIS_OPEN        | Move iris open. Command doesn't have arguments. User should be able to set iris movement speed via lens parameters. |
 | IRIS_CLOSE       | Move iris close. Command doesn't have arguments. User should be able to set iris movement speed via lens parameters. |
-| IRIS_TO_POS      | Move iris to position. Lens controller should have iris range from 0 (full close) to 65535 (full far) regardless of the hardware value of the iris position. If the minimum and maximum iris position limits are set by the user in the lens parameters, the range of the hardware iris position must be scaled to the 0-65535 user space range. Command argument: iris position 0-65535. User should be able to set iris movement speed via lens parameters. |
+| IRIS_TO_POS      | Move iris to position. Lens controller should have iris range from 0 (full close) to 65535 (full open) regardless of the hardware value of the iris position. If the minimum and maximum iris position limits are set by the user in the lens parameters, the range of the hardware iris position must be scaled to the 0-65535 user space range. Command argument: iris position 0-65535. User should be able to set iris movement speed via lens parameters. |
 | IRIS_STOP        | Stop iris moving including stop iris to position command. Command doesn't have arguments. |
-| AF_START         | Start autofocus. Command doesn't have arguments.            |
-| AF_STOP          | Stop autofocus. Command doesn't have arguments.             |
+| AF_START         | Start autofocus. Command doesn't have arguments.             |
+| AF_STOP          | Stop autofocus. Command doesn't have arguments.              |
 | RESTART          | Restart lens controller.                                     |
-| DETECT_HW_RANGES | Detect zoom and focus hardware ranges. After execution this command the lens controller should automatically set at least parameters ([LensParam](#lensparam-enum) enum): ZOOM_HW_TELE_LIMIT, ZOOM_HW_WIDE_LIMIT, FOCUS_HW_FAR_LIMIT and FOCUS_HW_NEAR_LIMIT. |
+| DETECT_HW_RANGES | Detect zoom and focus hardware ranges. After execution this command the lens controller should automatically set at least parameters (LensParam enum): ZOOM_HW_TELE_LIMIT, ZOOM_HW_WIDE_LIMIT, FOCUS_HW_FAR_LIMIT and FOCUS_HW_NEAR_LIMIT. |
 
 
 
 ## LensParam enum
 
-Enum declaration:
+The enum lists the parameters of a lens controller. It is declared in the **Lens.h** file. A lens controller can support a part of the parameters. The methods [setParam(...)](#setparam-method) and [getParam(...)](#getparam-method) set and return one parameter, and the fields of the [LensParams](#lensparams-class-description) class hold the values of all parameters. Enum declaration:
 
 ```cpp
-namespace rapidpixel
+enum class LensParam : int32_t
 {
-/**
- * @brief Lens params enum.
- *
- * The IDs are consecutive and start from 1. Lens::decodeCommand(...) accepts
- * the IDs from ZOOM_POS to the last enumerator (CUSTOM_3). A param added to
- * the enum must be placed at the end, and the check in Lens.cpp must use the
- * last enumerator.
- */
-enum class LensParam
-{
-    /// Zoom position. Setting a parameter is equivalent to the command
-    /// ZOOM_TO_POS. Lens controller should have zoom range from 0 (full wide)
-    /// to 65535 (full tele) regardless of the hardware value of the zoom
-    /// position. If the minimum and maximum zoom position limits are set by
-    /// the user in the lens parameters, the range of the hardware zoom position
-    /// must be scaled to the user space 0-65535 range. Parameter value: zoom
-    /// position 0-65535. User should be able to set zoom movement speed via
-    /// lens parameters.
+    /// Zoom position.
     ZOOM_POS = 1,
-    /// Hardware zoom position. Parameter value depends on implementation and
-    /// lens hardware.
+    /// Hardware zoom position.
     ZOOM_HW_POS,
-    /// Focus position. Setting a parameter is equivalent to the command
-    /// FOCUS_TO_POS. Lens controller should have focus range from 0 (full near)
-    /// to 65535 (full far) regardless of the hardware value of the focus
-    /// position. If the minimum and maximum focus position limits are set by
-    /// the user in the lens parameters, the range of the hardware focus
-    /// position must be scaled to the 0-65535 user space range. Parameter
-    /// value: focus position 0-65535. User should be able to set focus movement
-    /// speed via lens parameters.
+    /// Focus position.
     FOCUS_POS,
-    /// Hardware focus position. Parameter value depends on implementation and
-    /// lens hardware.
+    /// Hardware focus position.
     FOCUS_HW_POS,
-    /// Iris position. Setting a parameter is equivalent to the command
-    /// IRIS_TO_POS. Lens controller should have iris range from 0 (full close)
-    /// to 65535 (full far) regardless of the hardware value of the iris
-    /// position. If the minimum and maximum iris position limits are set by the
-    /// user in the lens parameters, the range of the hardware iris position
-    /// must be scaled to the 0-65535 user space range. Parameter value: iris
-    /// position 0-65535. User should be able to set iris movement speed via
-    /// lens parameters.
+    /// Iris position.
     IRIS_POS,
-    /// Hardware iris position. Parameter value depends on particular lens
-    /// controller.
+    /// Hardware iris position.
     IRIS_HW_POS,
-    /// Focus mode. Parameter value depends on implementation but it is
-    /// recommended to keep default values: 0 - Manual focus control,
-    /// 1 - Auto focus control.
+    /// Focus mode.
     FOCUS_MODE,
-    /// Filter mode. Parameter value depends on implementation but it is
-    /// recommended to keep default values: 0 - Filter on, 1 - Filter off.
+    /// Filter mode.
     FILTER_MODE,
     /// Autofocus ROI top-left corner horizontal position in pixels.
-    /// Autofocus ROI is rectangle.
     AF_ROI_X0,
     /// Autofocus ROI top-left corner vertical position in pixels.
-    /// Autofocus ROI is rectangle.
     AF_ROI_Y0,
     /// Autofocus ROI bottom-right corner horizontal position in pixels.
-    /// Autofocus ROI is rectangle.
     AF_ROI_X1,
     /// Autofocus ROI bottom-right corner vertical position in pixels.
-    /// Autofocus ROI is rectangle.
     AF_ROI_Y1,
-    /// Zoom speed. Lens controller should have zoom speed range from 0 to
-    /// 100% of max hardware zoom speed (parameter ZOOM_HW_MAX_SPEED).
-    /// If the user sets a new parameter value of the ZOOM_HW_SPEED the
-    /// parameter ZOOM_SPEED must be updated automatically. Formula for
-    /// calculating speed:
-    /// ZOOM_SPEED = ( ZOOM_HW_SPEED / ZOOM_HW_MAX_SPEED) * 100.
+    /// Zoom speed.
     ZOOM_SPEED,
-    /// Zoom hardware speed. Value depends on implementation and lens hardware.
-    /// The value of the parameters must be <= ZOOM_HW_MAX_SPEED parameter.
-    /// If the user sets a new parameter value of the ZOOM_SPEED parameter
-    /// the parameter ZOOM_HW_SPEED must be updated automatically.
-    /// Formula for calculating hardware speed:
-    /// ZOOM_HW_SPEED = ( ZOOM_SPEED / 100 ) * ZOOM_HW_MAX_SPEED.
+    /// Zoom hardware speed.
     ZOOM_HW_SPEED,
-    /// Maximum zoom hardware speed. Value depends on implementation.
-    /// If user sets new ZOOM_HW_MAX_SPEED value the parameters
-    /// ZOOM_SPEED must be updated automatically. If new value of
-    /// ZOOM_HW_MAX_SPEED parameter will be less than ZOOM_HW_SPEED the
-    /// parameter ZOOM_HW_SPEED must be reduced automatically.
+    /// Maximum zoom hardware speed.
     ZOOM_HW_MAX_SPEED,
-    /// Focus speed. Lens controller should have focus speed range from 0 to
-    /// 100% of max hardware focus speed (parameter FOCUS_HW_MAX_SPEED).
-    /// If the user sets a new parameter value of the FOCUS_HW_SPEED the
-    /// parameter FOCUS_SPEED must be updated automatically. Formula for
-    /// calculating speed: FOCUS_SPEED = ( FOCUS_HW_SPEED / FOCUS_HW_MAX_SPEED)
-    /// * 100.
+    /// Focus speed.
     FOCUS_SPEED,
-    /// Focus hardware speed. Value depends on on implementation and lens
-    /// hardware. The value of the parameters must be <= FOCUS_HW_MAX_SPEED
-    /// parameter. If the user sets a new parameter value of the FOCUS_SPEED
-    /// parameter the parameter FOCUS_HW_SPEED must be updated automatically.
-    /// Formula for calculating hardware speed:
-    /// FOCUS_HW_SPEED = ( FOCUS_SPEED / 100 ) * FOCUS_HW_MAX_SPEED.
+    /// Focus hardware speed.
     FOCUS_HW_SPEED,
-    /// Maximum focus hardware speed. Value depends on implementation.
-    /// If user sets new FOCUS_HW_MAX_SPEED value the parameters
-    /// FOCUS_SPEED and FOCUS_HW_SPEED must be updated by lens controller
-    /// automatically. If new value of FOCUS_HW_MAX_SPEED parameter will be
-    /// less than FOCUS_HW_SPEED the parameter FOCUS_HW_SPEED must be reduced
-    /// automatically.
+    /// Maximum focus hardware speed.
     FOCUS_HW_MAX_SPEED,
-    /// Iris speed. Lens controller should have iris speed range from 0 to 100%
-    /// of max hardware iris speed (parameter IRIS_HW_MAX_SPEED). If the user
-    /// sets a new parameter value of the IRIS_HW_SPEED the parameter IRIS_SPEED
-    /// must be updated automatically. Formula for calculating speed:
-    /// IRIS_SPEED = ( IRIS_HW_SPEED / IRIS_HW_MAX_SPEED) * 100.
+    /// Iris speed.
     IRIS_SPEED,
-    /// Iris hardware speed. Value depends on implementation and lens hardware.
-    /// The value of the parameters must be <= IRIS_HW_MAX_SPEED parameter.
-    /// If the user sets a new parameter value of the IRIS_SPEED parameter
-    /// the parameter IRIS_HW_SPEED must be updated automatically. Formula
-    /// for calculating hardware speed:
-    /// IRIS_HW_SPEED = ( IRIS_SPEED / 100 ) * IRIS_HW_MAX_SPEED.
+    /// Iris hardware speed.
     IRIS_HW_SPEED,
-    /// Maximum iris hardware speed. Value depends on implementation. If user
-    /// sets new IRIS_HW_MAX_SPEED value the parameters IRIS_SPEED and
-    /// IRIS_HW_SPEED must be updated automatically. If new value of
-    /// IRIS_HW_MAX_SPEED parameter will be less than IRIS_HW_SPEED the
-    /// parameter IRIS_HW_SPEED must be reduced automatically.
+    /// Maximum iris hardware speed.
     IRIS_HW_MAX_SPEED,
-    /// Zoom hardware tele limit. Value depends on implementation and lens
-    /// hardware. Lens controller should control zoom position. Lens controller
-    /// should stop zoom moving if hardware zoom position will be out of limits.
+    /// Zoom hardware tele limit.
     ZOOM_HW_TELE_LIMIT,
-    /// Zoom hardware wide limit. Value depends on implementation and lens
-    /// hardware. Lens controller should control zoom position. Lens controller
-    /// should stop zoom moving if hardware zoom position will be out of limits.
+    /// Zoom hardware wide limit.
     ZOOM_HW_WIDE_LIMIT,
-    /// Focus hardware far limit. Value depends on on implementation and lens
-    /// hardware. Lens controller should control focus position. Lens controller
-    /// should stop focus moving if hardware focus position will be out of
-    /// limits.
+    /// Focus hardware far limit.
     FOCUS_HW_FAR_LIMIT,
-    /// Focus hardware near limit. Value depends on implementation and lens
-    /// hardware. Lens controller should control focus position. Lens controller
-    /// should stop focus moving if hardware focus position will be out of
-    /// limits.
+    /// Focus hardware near limit.
     FOCUS_HW_NEAR_LIMIT,
-    /// Iris hardware open limit. Value depends on implementation and lens
-    /// hardware. Lens controller should control iris position. Lens controller
-    /// should stop iris moving if hardware iris position will be out of limits.
+    /// Iris hardware open limit.
     IRIS_HW_OPEN_LIMIT,
-    /// Iris hardware close limit. Value depends on implementation and lens
-    /// hardware. Lens controller should control iris position. Lens controller
-    /// should stop iris moving if hardware iris position will be out of limits.
+    /// Iris hardware close limit.
     IRIS_HW_CLOSE_LIMIT,
-    /// Focus factor if it was calculated. If not calculated must be -1.
-    /// Value depends on particular lens controller.
+    /// Focus factor if it was calculated.
     FOCUS_FACTOR,
-    /// Lens connection status. Connection status shows if the lens controller
-    /// has data exchange with lens equipment. For example, if lens has serial
-    /// port lens controller connects to serial port
-    /// (opens serial port file in OS) but lens can be not active (no power).
-    /// In this case connection status shows that lens controller doesn't have
-    /// data exchange with lens equipment (the value is 0). If lens controller
-    /// has data exchange with lens equipment the value is 1. If lens controller
-    /// not initialize the connection status always FALSE. Value: 0 - not
-    /// connected. 1 - connected.
+    /// Lens connection status.
     IS_CONNECTED,
-    /// Focus hardware speed in autofocus mode. Value depends on implementation
-    /// and lens hardware.
+    /// Focus hardware speed in autofocus mode.
     FOCUS_HW_AF_SPEED,
-    /// Threshold for changes of focus factor to start refocus. Value:
-    /// 0% - no check, 100% - changing x2.
+    /// Threshold for changes of focus factor to start refocus.
     FOCUS_FACTOR_THRESHOLD,
-    /// Timeout for automatic refocus in seconds. Value:
-    /// 0 - no automatic refocus, 100000 - maximum value.
+    /// Timeout for automatic refocus in seconds.
     REFOCUS_TIMEOUT_SEC,
-    /// Flag about active autofocus algorithm. Value: 0 - autofocus not working,
-    /// 1 - working.
+    /// Flag about active autofocus algorithm.
     AF_IS_ACTIVE,
-    /// Iris mode. Value depends on implementation but it is recommended to keep
-    /// default values: 0 - manual iris control, 1 - auto iris control.
+    /// Iris mode.
     IRIS_MODE,
     /// ROI width (pixels) for autofocus algorithm when lens controller detects
-    /// ROI position automatically. Value: from 8 to (video frame width -
-    /// AUTO_AF_ROI_BORDER * 2).
+    /// ROI position automatically.
     AUTO_AF_ROI_WIDTH,
-    /// ROI height (pixels) for autofocus algorithm when lens controller
-    /// detects ROI position automatically. Value: from 8 to
-    /// (video frame height - AUTO_AF_ROI_BORDER * 2).
+    /// ROI height (pixels) for autofocus algorithm when lens controller detects
+    /// ROI position automatically.
     AUTO_AF_ROI_HEIGHT,
     /// Video frame border size (along vertical and horizontal axes).
-    /// Value: border size from 0 to video frame
-    /// min(video frame width/height) / 2.
     AUTO_AF_ROI_BORDER,
-    /// AF ROI mode (write/read). Value: 0 - Manual position, 1 - Auto position.
+    /// AF ROI mode (write/read).
     AF_ROI_MODE,
-    /// Lens extender mode. Value depends on implementation but it is
-    /// recommended to keep default values: 0 - no extender, 1 - x2 extender.
+    /// Lens extender mode.
     EXTENDER_MODE,
-    /// Lens stabilization mode. Value depends on implementation but it is
-    /// recommended to keep default values: 0 - no stabilization,
-    /// 1 - stabilization.
+    /// Lens stabilization mode.
     STABILIZER_MODE,
-    /// Autofocus range. Value depends on implementation.
+    /// Autofocus range.
     AF_RANGE,
-    /// Current horizontal Field of view, degree. Field of view calculated by
-    /// lens controller according to initial params or by reading directly from
-    /// lens hardware.
+    /// Current horizontal field of view, degrees.
     X_FOV_DEG,
-    /// Current vertical Field of view, degree. Field of view calculated by lens
-    /// controller according to initial params or by reading directly from lens
-    /// hardware.
+    /// Current vertical field of view, degrees.
     Y_FOV_DEG,
-    /// Logging mode. Values: 0 - Disable, 1 - Only file, 2 - Only terminal,
-    /// 3 - File and terminal.
+    /// Logging mode.
     LOG_MODE,
     /// Lens temperature, degree.
     TEMPERATURE,
-    /// Lens controller initialization status. Open status shows if the lens
-    /// controller initialized or not but doesn't show if lens controller has
-    /// communication with lens equipment. For example, if lens has serial port
-    /// lens controller connects to serial port (opens serial port file in OS)
-    /// but lens can be not active (no power). In this case open status just
-    /// shows that lens controller has opened serial port. Values: 0 - not open
-    /// (not initialized), 1 - open (initialized).
+    /// Lens controller initialization status.
     IS_OPEN,
-    /// Lens type. Value depends on implementation. Type allows to lens
-    /// initialize necessary parameters for particular lens hardware.
+    /// Lens type.
     TYPE,
-    /// Lens custom parameter. Value depends on particular lens controller.
-    /// Custom parameters used when particular lens equipment has specific
-    /// unusual parameter.
+    /// Lens custom parameter.
     CUSTOM_1,
-    /// Lens custom parameter. Value depends on particular lens controller.
-    /// Custom parameters used when particular lens equipment has specific
-    /// unusual parameter.
+    /// Lens custom parameter.
     CUSTOM_2,
-    /// Lens custom parameter. Value depends on particular lens controller.
-    /// Custom parameters used when particular lens equipment has specific
-    /// unusual parameter.
+    /// Lens custom parameter.
     CUSTOM_3
 };
-}
 ```
 
-**Table 3** - Lens params description. Some params may be unsupported by particular lens controller.
+**Table 4** - Parameters of a lens controller. The [setParam(...)](#setparam-method) method does not set a parameter with the access "read only".
 
 | Parameter              | Access       | Description                                                  |
 | ---------------------- | ------------ | ------------------------------------------------------------ |
-| ZOOM_POS               | read / write | Zoom position. Setting a parameter is equivalent to the command ZOOM_TO_POS ([LensCommand](#lenscommand-enum) enum). Lens controller should have zoom range from 0 (full wide) to 65535 (full tele) regardless of the hardware value of the zoom position. If the minimum and maximum zoom position limits are set by the user in the lens parameters, the range of the hardware zoom position must be scaled to the user space 0-65535 range. Parameter value: zoom position 0-65535. User should be able to set zoom movement speed via lens parameters. |
+| ZOOM_POS               | read / write | Zoom position. Setting a parameter is equivalent to the command ZOOM_TO_POS. Lens controller should have zoom range from 0 (full wide) to 65535 (full tele) regardless of the hardware value of the zoom position. If the minimum and maximum zoom position limits are set by the user in the lens parameters, the range of the hardware zoom position must be scaled to the user space 0-65535 range. Parameter value: zoom position 0-65535. User should be able to set zoom movement speed via lens parameters. |
 | ZOOM_HW_POS            | read / write | Hardware zoom position. Parameter value depends on implementation and lens hardware. |
-| FOCUS_POS              | read / write | Focus position. Setting a parameter is equivalent to the command FOCUS_TO_POS ([LensCommand](#lenscommand-enum) enum). Lens controller should have focus range from 0 (full near) to 65535 (full far) regardless of the hardware value of the focus position. If the minimum and maximum focus position limits are set by the user in the lens parameters, the range of the hardware focus position must be scaled to the 0-65535 user space range. Parameter value: focus position 0-65535. User should be able to set focus movement speed via lens parameters. |
+| FOCUS_POS              | read / write | Focus position. Setting a parameter is equivalent to the command FOCUS_TO_POS. Lens controller should have focus range from 0 (full near) to 65535 (full far) regardless of the hardware value of the focus position. If the minimum and maximum focus position limits are set by the user in the lens parameters, the range of the hardware focus position must be scaled to the 0-65535 user space range. Parameter value: focus position 0-65535. User should be able to set focus movement speed via lens parameters. |
 | FOCUS_HW_POS           | read / write | Hardware focus position. Parameter value depends on implementation and lens hardware. |
-| IRIS_POS               | read / write | Iris position. Setting a parameter is equivalent to the command IRIS_TO_POS ([LensCommand](#lenscommand-enum) enum). Lens controller should have iris range from 0 (full close) to 65535 (full far) regardless of the hardware value of the iris position. If the minimum and maximum iris position limits are set by the user in the lens parameters, the range of the hardware iris position must be scaled to the 0-65535 user space range. Parameter value: iris position 0-65535. User should be able to set iris movement speed via lens parameters. |
+| IRIS_POS               | read / write | Iris position. Setting a parameter is equivalent to the command IRIS_TO_POS. Lens controller should have iris range from 0 (full close) to 65535 (full open) regardless of the hardware value of the iris position. If the minimum and maximum iris position limits are set by the user in the lens parameters, the range of the hardware iris position must be scaled to the 0-65535 user space range. Parameter value: iris position 0-65535. User should be able to set iris movement speed via lens parameters. |
 | IRIS_HW_POS            | read / write | Hardware iris position. Parameter value depends on particular lens controller. |
 | FOCUS_MODE             | read / write | Focus mode. Parameter value depends on implementation but it is recommended to keep default values: 0 - Manual focus control, 1 - Auto focus control. |
 | FILTER_MODE            | read / write | Filter mode. Parameter value depends on implementation but it is recommended to keep default values: 0 - Filter on, 1 - Filter off. |
@@ -862,354 +760,313 @@ enum class LensParam
 | AF_ROI_X1              | read / write | Autofocus ROI bottom-right corner horizontal position in pixels. Autofocus ROI is rectangle. |
 | AF_ROI_Y1              | read / write | Autofocus ROI bottom-right corner vertical position in pixels. Autofocus ROI is rectangle. |
 | ZOOM_SPEED             | read / write | Zoom speed. Lens controller should have zoom speed range from 0 to 100% of max hardware zoom speed (parameter ZOOM_HW_MAX_SPEED). If the user sets a new parameter value of the ZOOM_HW_SPEED the parameter ZOOM_SPEED must be updated automatically. Formula for calculating speed: ZOOM_SPEED = ( ZOOM_HW_SPEED / ZOOM_HW_MAX_SPEED) * 100. |
-| ZOOM_HW_SPEED          | read / write | Zoom hardware speed. Value depends on implementation and lens hardware. The value of the parameters must be <= ZOOM_HW_MAX_SPEED parameter. If the user sets a new parameter value of the ZOOM_SPEED parameter the parameter ZOOM_HW_SPEED must be updated automatically. Formula for calculating hardware speed: ZOOM_HW_SPEED = ( ZOOM_SPEED / 100 ) * ZOOM_HW_MAX_SPEED. |
+| ZOOM_HW_SPEED          | read / write | Zoom hardware speed. Value depends on implementation and lens hardware. The value of the parameter must be <= ZOOM_HW_MAX_SPEED parameter. If the user sets a new parameter value of the ZOOM_SPEED parameter the parameter ZOOM_HW_SPEED must be updated automatically. Formula for calculating hardware speed: ZOOM_HW_SPEED = ( ZOOM_SPEED / 100 ) * ZOOM_HW_MAX_SPEED. |
 | ZOOM_HW_MAX_SPEED      | read / write | Maximum zoom hardware speed. Value depends on implementation. If user sets new ZOOM_HW_MAX_SPEED value the parameter ZOOM_SPEED must be updated automatically. If new value of ZOOM_HW_MAX_SPEED parameter will be less than ZOOM_HW_SPEED the parameter ZOOM_HW_SPEED must be reduced automatically. |
 | FOCUS_SPEED            | read / write | Focus speed. Lens controller should have focus speed range from 0 to 100% of max hardware focus speed (parameter FOCUS_HW_MAX_SPEED). If the user sets a new parameter value of the FOCUS_HW_SPEED the parameter FOCUS_SPEED must be updated automatically. Formula for calculating speed: FOCUS_SPEED = ( FOCUS_HW_SPEED / FOCUS_HW_MAX_SPEED) * 100. |
-| FOCUS_HW_SPEED         | read / write | Focus hardware speed. Value depends on on implementation and lens hardware. The value of the parameters must be <= FOCUS_HW_MAX_SPEED parameter. If the user sets a new parameter value of the FOCUS_SPEED parameter the parameter FOCUS_HW_SPEED must be updated automatically. Formula for calculating hardware speed: FOCUS_HW_SPEED = ( FOCUS_SPEED / 100 ) * FOCUS_HW_MAX_SPEED. |
-| FOCUS_HW_MAX_SPEED     | read / write | Maximum focus hardware speed. Value depends on implementation. If user sets new FOCUS_HW_MAX_SPEED value the parameter FOCUS_SPEED must be updated by lens controller automatically. If new value of FOCUS_HW_MAX_SPEED parameter will be less than FOCUS_HW_SPEED the parameter FOCUS_HW_SPEED must be reduced automatically. |
+| FOCUS_HW_SPEED         | read / write | Focus hardware speed. Value depends on implementation and lens hardware. The value of the parameter must be <= FOCUS_HW_MAX_SPEED parameter. If the user sets a new parameter value of the FOCUS_SPEED parameter the parameter FOCUS_HW_SPEED must be updated automatically. Formula for calculating hardware speed: FOCUS_HW_SPEED = ( FOCUS_SPEED / 100 ) * FOCUS_HW_MAX_SPEED. |
+| FOCUS_HW_MAX_SPEED     | read / write | Maximum focus hardware speed. Value depends on implementation. If user sets new FOCUS_HW_MAX_SPEED value the parameters FOCUS_SPEED and FOCUS_HW_SPEED must be updated by lens controller automatically. If new value of FOCUS_HW_MAX_SPEED parameter will be less than FOCUS_HW_SPEED the parameter FOCUS_HW_SPEED must be reduced automatically. |
 | IRIS_SPEED             | read / write | Iris speed. Lens controller should have iris speed range from 0 to 100% of max hardware iris speed (parameter IRIS_HW_MAX_SPEED). If the user sets a new parameter value of the IRIS_HW_SPEED the parameter IRIS_SPEED must be updated automatically. Formula for calculating speed: IRIS_SPEED = ( IRIS_HW_SPEED / IRIS_HW_MAX_SPEED) * 100. |
-| IRIS_HW_SPEED          | read / write | Iris hardware speed. Value depends on implementation and lens hardware. The value of the parameters must be <= IRIS_HW_MAX_SPEED parameter. If the user sets a new parameter value of the IRIS_SPEED parameter the parameter IRIS_HW_SPEED must be updated automatically. Formula for calculating hardware speed: IRIS_HW_SPEED = ( IRIS_SPEED / 100 ) * IRIS_HW_MAX_SPEED. |
-| IRIS_HW_MAX_SPEED      | read / write | Maximum iris hardware speed. Value depends on implementation. If user sets new IRIS_HW_MAX_SPEED value the parameter IRIS_SPEED must be updated automatically. If new value of IRIS_HW_MAX_SPEED parameter will be less than IRIS_HW_SPEED the parameter IRIS_HW_SPEED must be reduced automatically. |
+| IRIS_HW_SPEED          | read / write | Iris hardware speed. Value depends on implementation and lens hardware. The value of the parameter must be <= IRIS_HW_MAX_SPEED parameter. If the user sets a new parameter value of the IRIS_SPEED parameter the parameter IRIS_HW_SPEED must be updated automatically. Formula for calculating hardware speed: IRIS_HW_SPEED = ( IRIS_SPEED / 100 ) * IRIS_HW_MAX_SPEED. |
+| IRIS_HW_MAX_SPEED      | read / write | Maximum iris hardware speed. Value depends on implementation. If user sets new IRIS_HW_MAX_SPEED value the parameters IRIS_SPEED and IRIS_HW_SPEED must be updated automatically. If new value of IRIS_HW_MAX_SPEED parameter will be less than IRIS_HW_SPEED the parameter IRIS_HW_SPEED must be reduced automatically. |
 | ZOOM_HW_TELE_LIMIT     | read / write | Zoom hardware tele limit. Value depends on implementation and lens hardware. Lens controller should control zoom position. Lens controller should stop zoom moving if hardware zoom position will be out of limits. |
 | ZOOM_HW_WIDE_LIMIT     | read / write | Zoom hardware wide limit. Value depends on implementation and lens hardware. Lens controller should control zoom position. Lens controller should stop zoom moving if hardware zoom position will be out of limits. |
-| FOCUS_HW_FAR_LIMIT     | read / write | Focus hardware far limit. Value depends on on implementation and lens hardware. Lens controller should control focus position. Lens controller should stop focus moving if hardware focus position will be out of limits. |
+| FOCUS_HW_FAR_LIMIT     | read / write | Focus hardware far limit. Value depends on implementation and lens hardware. Lens controller should control focus position. Lens controller should stop focus moving if hardware focus position will be out of limits. |
 | FOCUS_HW_NEAR_LIMIT    | read / write | Focus hardware near limit. Value depends on implementation and lens hardware. Lens controller should control focus position. Lens controller should stop focus moving if hardware focus position will be out of limits. |
 | IRIS_HW_OPEN_LIMIT     | read / write | Iris hardware open limit. Value depends on implementation and lens hardware. Lens controller should control iris position. Lens controller should stop iris moving if hardware iris position will be out of limits. |
 | IRIS_HW_CLOSE_LIMIT    | read / write | Iris hardware close limit. Value depends on implementation and lens hardware. Lens controller should control iris position. Lens controller should stop iris moving if hardware iris position will be out of limits. |
 | FOCUS_FACTOR           | read only    | Focus factor if it was calculated. If not calculated must be -1. Value depends on particular lens controller. |
-| IS_CONNECTED           | read only    | Lens connection status. Connection status shows if the lens controller has data exchange with lens equipment. For example, if lens has serial port lens controller connects to serial port (opens serial port file in OS) but lens can be not active (no power). In this case connection status shows that lens controller doesn't have data exchange with lens equipment (method will return 0). If lens controller has data exchange with lens equipment the method will return 1. If lens controller not initialized the connection status always 0. Value: 0 - not connected. 1 - connected. |
+| IS_CONNECTED           | read only    | Lens connection status. Connection status shows if the lens controller has data exchange with lens equipment. For example, if lens has serial port lens controller connects to serial port (opens serial port file in OS) but lens can be not active (no power). In this case connection status shows that lens controller doesn't have data exchange with lens equipment (the value is 0). If lens controller has data exchange with lens equipment the value is 1. If lens controller not initialize the connection status always FALSE. Value: 0 - not connected. 1 - connected. |
 | FOCUS_HW_AF_SPEED      | read / write | Focus hardware speed in autofocus mode. Value depends on implementation and lens hardware. |
-| FOCUS_FACTOR_THRESHOLD | read / write | Focus factor changes threshold to start refocus. Value: 0% - no check, 100% - changing x2. |
+| FOCUS_FACTOR_THRESHOLD | read / write | Threshold for changes of focus factor to start refocus. Value: 0% - no check, 100% - changing x2. |
 | REFOCUS_TIMEOUT_SEC    | read / write | Timeout for automatic refocus in seconds. Value: 0 - no automatic refocus, 100000 - maximum value. |
 | AF_IS_ACTIVE           | read only    | Flag about active autofocus algorithm. Value: 0 - autofocus not working, 1 - working. |
 | IRIS_MODE              | read / write | Iris mode. Value depends on implementation but it is recommended to keep default values: 0 - manual iris control, 1 - auto iris control. |
 | AUTO_AF_ROI_WIDTH      | read / write | ROI width (pixels) for autofocus algorithm when lens controller detects ROI position automatically. Value: from 8 to (video frame width - AUTO_AF_ROI_BORDER * 2). |
 | AUTO_AF_ROI_HEIGHT     | read / write | ROI height (pixels) for autofocus algorithm when lens controller detects ROI position automatically. Value: from 8 to (video frame height - AUTO_AF_ROI_BORDER * 2). |
-| AUTO_AF_ROI_BORDER     | read / write | Video frame border size (along vertical and horizontal axes). Value: border size from 0 to minimum of video frame width / 2 and height / 2. |
-| AF_ROI_MODE            | read / write | AF ROI mode. Value: 0 - Manual position, 1 - Auto position. |
+| AUTO_AF_ROI_BORDER     | read / write | Video frame border size (along vertical and horizontal axes). Value: border size from 0 to video frame min(video frame width/height) / 2. |
+| AF_ROI_MODE            | read / write | AF ROI mode. Value: 0 - Manual position, 1 - Auto position.  |
 | EXTENDER_MODE          | read / write | Lens extender mode. Value depends on implementation but it is recommended to keep default values: 0 - no extender, 1 - x2 extender. |
 | STABILIZER_MODE        | read / write | Lens stabilization mode. Value depends on implementation but it is recommended to keep default values: 0 - no stabilization, 1 - stabilization. |
-| AF_RANGE               | read / write | Autofocus range. Value depends on implementation and lens hardware. |
-| X_FOV_DEG              | read only    | Current horizontal Field of view, degree. Field of view calculated by lens controller according to initial params or by reading directly from lens hardware. |
-| Y_FOV_DEG              | read only    | Current vertical Field of view, degree. Field of view calculated by lens controller according to initial params or by reading directly from lens hardware. |
+| AF_RANGE               | read / write | Autofocus range. Value depends on implementation.            |
+| X_FOV_DEG              | read only    | Current horizontal field of view, degrees. Field of view is calculated by lens controller according to initial params or by reading directly from lens hardware. |
+| Y_FOV_DEG              | read only    | Current vertical field of view, degrees. Field of view is calculated by lens controller according to initial params or by reading directly from lens hardware. |
 | LOG_MODE               | read / write | Logging mode. Values: 0 - Disable, 1 - Only file, 2 - Only terminal, 3 - File and terminal. |
 | TEMPERATURE            | read only    | Lens temperature, degree.                                    |
 | IS_OPEN                | read only    | Lens controller initialization status. Open status shows if the lens controller initialized or not but doesn't show if lens controller has communication with lens equipment. For example, if lens has serial port lens controller connects to serial port (opens serial port file in OS) but lens can be not active (no power). In this case open status just shows that lens controller has opened serial port. Values: 0 - not open (not initialized), 1 - open (initialized). |
-| TYPE                   | read / write | Lens type. Value depends on implementation. Type allows lens initialize necessary parameters for particular lens hardware. |
+| TYPE                   | read / write | Lens type. Value depends on implementation. Type allows to lens initialize necessary parameters for particular lens hardware. |
 | CUSTOM_1               | read / write | Lens custom parameter. Value depends on particular lens controller. Custom parameters used when particular lens equipment has specific unusual parameter. |
 | CUSTOM_2               | read / write | Lens custom parameter. Value depends on particular lens controller. Custom parameters used when particular lens equipment has specific unusual parameter. |
 | CUSTOM_3               | read / write | Lens custom parameter. Value depends on particular lens controller. Custom parameters used when particular lens equipment has specific unusual parameter. |
 
 
 
-# LensParams class description
+## FovPoint class
 
-**LensParams** class used for lens controller initialization ([initLens(...)](#initlens-method) method) or to get all actual lens parameters ([getParams(...)](#getparams-method) method). Also **LensParams** provides structure to write/read params from JSON files (**JSON_READABLE** macro) and provides methods to encode and decode params.
+The class is one point of the table of the field of view: the field of view which the lens has at one hardware position of the zoom. A lens controller calculates the field of view between the points of the field **fovPoints** of the [LensParams](#lensparams-class-description) class. The class is declared in the **Lens.h** file. Class declaration:
+
+```cpp
+class FovPoint
+{
+public:
+
+    /// Hardware zoom position.
+    int32_t hwZoomPos{0};
+    /// Horizontal field of view, degrees.
+    float xFovDeg{0.0f};
+    /// Vertical field of view, degrees.
+    float yFovDeg{0.0f};
+
+    /// Macro from ConfigReader to make the point readable/writable from JSON.
+    JSON_READABLE(FovPoint, hwZoomPos, xFovDeg, yFovDeg)
+};
+```
+
+
+
+## LensParamsMask struct
+
+The structure selects the fields of the [LensParams](#lensparams-class-description) class which the **encode(...)** method writes: a field is encoded if the flag with its name is true. The structure is declared in the **Lens.h** file. The fields **initString** and **fovPoints** have no flags: they are never encoded. Structure declaration:
+
+```cpp
+struct LensParamsMask
+{
+    /// Serialize zoomPos field.
+    bool zoomPos{true};
+    /// Serialize zoomHwPos field.
+    bool zoomHwPos{true};
+    /// Serialize focusPos field.
+    bool focusPos{true};
+    /// Serialize focusHwPos field.
+    bool focusHwPos{true};
+    /// Serialize irisPos field.
+    bool irisPos{true};
+    /// Serialize irisHwPos field.
+    bool irisHwPos{true};
+    /// Serialize focusMode field.
+    bool focusMode{true};
+    /// Serialize filterMode field.
+    bool filterMode{true};
+    /// Serialize afRoiX0 field.
+    bool afRoiX0{true};
+    /// Serialize afRoiY0 field.
+    bool afRoiY0{true};
+    /// Serialize afRoiX1 field.
+    bool afRoiX1{true};
+    /// Serialize afRoiY1 field.
+    bool afRoiY1{true};
+    /// Serialize zoomSpeed field.
+    bool zoomSpeed{true};
+    /// Serialize zoomHwSpeed field.
+    bool zoomHwSpeed{true};
+    /// Serialize zoomHwMaxSpeed field.
+    bool zoomHwMaxSpeed{true};
+    /// Serialize focusSpeed field.
+    bool focusSpeed{true};
+    /// Serialize focusHwSpeed field.
+    bool focusHwSpeed{true};
+    /// Serialize focusHwMaxSpeed field.
+    bool focusHwMaxSpeed{true};
+    /// Serialize irisSpeed field.
+    bool irisSpeed{true};
+    /// Serialize irisHwSpeed field.
+    bool irisHwSpeed{true};
+    /// Serialize irisHwMaxSpeed field.
+    bool irisHwMaxSpeed{true};
+    /// Serialize zoomHwTeleLimit field.
+    bool zoomHwTeleLimit{true};
+    /// Serialize zoomHwWideLimit field.
+    bool zoomHwWideLimit{true};
+    /// Serialize focusHwFarLimit field.
+    bool focusHwFarLimit{true};
+    /// Serialize focusHwNearLimit field.
+    bool focusHwNearLimit{true};
+    /// Serialize irisHwOpenLimit field.
+    bool irisHwOpenLimit{true};
+    /// Serialize irisHwCloseLimit field.
+    bool irisHwCloseLimit{true};
+    /// Serialize focusFactor field.
+    bool focusFactor{true};
+    /// Serialize isConnected field.
+    bool isConnected{true};
+    /// Serialize afHwSpeed field.
+    bool afHwSpeed{true};
+    /// Serialize focusFactorThreshold field.
+    bool focusFactorThreshold{true};
+    /// Serialize refocusTimeoutSec field.
+    bool refocusTimeoutSec{true};
+    /// Serialize afIsActive field.
+    bool afIsActive{true};
+    /// Serialize irisMode field.
+    bool irisMode{true};
+    /// Serialize autoAfRoiWidth field.
+    bool autoAfRoiWidth{true};
+    /// Serialize autoAfRoiHeight field.
+    bool autoAfRoiHeight{true};
+    /// Serialize autoAfRoiBorder field.
+    bool autoAfRoiBorder{true};
+    /// Serialize afRoiMode field.
+    bool afRoiMode{true};
+    /// Serialize extenderMode field.
+    bool extenderMode{true};
+    /// Serialize stabiliserMode field.
+    bool stabiliserMode{true};
+    /// Serialize afRange field.
+    bool afRange{true};
+    /// Serialize xFovDeg field.
+    bool xFovDeg{true};
+    /// Serialize yFovDeg field.
+    bool yFovDeg{true};
+    /// Serialize logMode field.
+    bool logMode{true};
+    /// Serialize temperature field.
+    bool temperature{true};
+    /// Serialize isOpen field.
+    bool isOpen{true};
+    /// Serialize type field.
+    bool type{true};
+    /// Serialize custom1 field.
+    bool custom1{true};
+    /// Serialize custom2 field.
+    bool custom2{true};
+    /// Serialize custom3 field.
+    bool custom3{true};
+};
+```
+
+
+
+# LensParams class description
 
 
 
 ## LensParams class declaration
 
-**LensParams** interface class declared in **Lens.h** file. Class declaration:
+The **LensParams** class holds the values of all parameters of a lens controller. A program opens a lens controller with an object of the class (see the [initLens(...)](#initlens-method) method) and gets the values of all parameters in it (see the [getParams(...)](#getparams-method) method). The class encodes and decodes the parameters (methods **encode(...)** and **decode(...)**), and the macro **JSON_READABLE** of the **ConfigReader** library makes an object readable from a JSON file and writable to it. The class is declared in the **Lens.h** file. It does not check the values of its fields: the lens controller checks them before use. The class is not thread-safe: an object must not be accessed from several threads at the same time without external synchronization. Class declaration:
 
 ```cpp
-namespace rapidpixel
-{
-/**
- * @brief Field of view point class.
- *
- * @note The class is not thread-safe: an object must not be accessed from
- * several threads at the same time without external synchronization.
- */
-class FovPoint
-{
-public:
-    /// Hardware zoom pos.
-    int hwZoomPos{0};
-    /// Horizontal field of view, degree.
-    float xFovDeg{0.0f};
-    /// Vertical field of view, degree.
-    float yFovDeg{0.0f};
-
-    JSON_READABLE(FovPoint, hwZoomPos, xFovDeg, yFovDeg)
-
-    /**
-     * @brief Default constructor.
-     */
-    FovPoint() = default;
-
-    /**
-     * @brief Copy constructor.
-     * @param src Source object.
-     */
-    FovPoint(const FovPoint& src) = default;
-
-    /**
-     * @brief Move constructor.
-     * @param src Source object.
-     */
-    FovPoint(FovPoint&& src) = default;
-
-    /**
-     * @brief Copy assignment operator.
-     * @param src Source object.
-     * @return Reference to this object.
-     */
-    FovPoint& operator= (const FovPoint& src) = default;
-
-    /**
-     * @brief Move assignment operator.
-     * @param src Source object.
-     * @return Reference to this object.
-     */
-    FovPoint& operator= (FovPoint&& src) = default;
-};
-
-/**
- * @brief Lens params class.
- *
- * @note The class is not thread-safe: an object must not be accessed from
- * several threads at the same time without external synchronization.
- */
 class LensParams
 {
 public:
-    /// Initialization string. Particular lens controller can have unique init
-    /// string format. But it is recommended to use '**;**' symbol to divide
-    /// parts of initialization string. Recommended initialization string format
-    /// for controllers which uses serial port: "/dev/ttyUSB0;9600;100"
-    /// ("/dev/ttyUSB0" - serial port name, "9600" - baudrate, "100" - serial
-    /// port read timeout).
+
+    /// Default value of a speed: percent for zoomSpeed, focusSpeed and
+    /// irisSpeed, a value of the lens hardware for the other speeds.
+    static constexpr int32_t DEFAULT_SPEED{50};
+    /// Default hardware limit of the positions tele, far and open.
+    static constexpr int32_t DEFAULT_HW_LIMIT{65535};
+    /// Default width and height of the automatic autofocus ROI, pixels.
+    static constexpr int32_t DEFAULT_AF_ROI_SIZE{150};
+    /// Default border of the video frame for the automatic autofocus ROI,
+    /// pixels.
+    static constexpr int32_t DEFAULT_AF_ROI_BORDER{100};
+
+    /// Initialization string.
     std::string initString{"/dev/ttyUSB0;9600;20"};
-    /// Zoom position. Setting a parameter is equivalent to the command
-    /// ZOOM_TO_POS. Lens controller should have zoom range from 0 (full wide)
-    /// to 65535 (full tele) regardless of the hardware value of the zoom
-    /// position. If the minimum and maximum zoom position limits are set by
-    /// the user in the lens parameters, the range of the hardware zoom position
-    /// must be scaled to the user space 0-65535 range. Parameter value: zoom
-    /// position 0-65535. User should be able to set zoom movement speed via
-    /// lens parameters.
-    int zoomPos{0};
-    /// Hardware zoom position. Parameter value depends on implementation and
-    /// lens hardware.
-    int zoomHwPos{0};
-    /// Focus position. Setting a parameter is equivalent to the command
-    /// FOCUS_TO_POS. Lens controller should have focus range from 0 (full near)
-    /// to 65535 (full far) regardless of the hardware value of the focus
-    /// position. If the minimum and maximum focus position limits are set by
-    /// the user in the lens parameters, the range of the hardware focus
-    /// position must be scaled to the 0-65535 user space range. Parameter
-    /// value: focus position 0-65535. User should be able to set focus movement
-    /// speed via lens parameters.
-    int focusPos{0};
-    /// Hardware focus position. Parameter value depends on implementation and
-    /// lens hardware.
-    int focusHwPos{0};
-    /// Iris position. Setting a parameter is equivalent to the command
-    /// IRIS_TO_POS. Lens controller should have iris range from 0 (full close)
-    /// to 65535 (full far) regardless of the hardware value of the iris
-    /// position. If the minimum and maximum iris position limits are set by the
-    /// user in the lens parameters, the range of the hardware iris position
-    /// must be scaled to the 0-65535 user space range. Parameter value: iris
-    /// position 0-65535. User should be able to set iris movement speed via
-    /// lens parameters.
-    int irisPos{0};
-    /// Hardware iris position. Parameter value depends on implementation.
-    int irisHwPos{0};
-    /// Focus mode. Parameter value depends on implementation but it is
-    /// recommended to keep default values: 0 - Manual focus control,
-    /// 1 - Auto focus control.
-    int focusMode{0};
-    /// Filter mode. Parameter value depends on implementation but it is
-    /// recommended to keep default values: 0 - Filter on, 1 - Filter off.
-    int filterMode{0};
+    /// Zoom position.
+    int32_t zoomPos{0};
+    /// Hardware zoom position.
+    int32_t zoomHwPos{0};
+    /// Focus position.
+    int32_t focusPos{0};
+    /// Hardware focus position.
+    int32_t focusHwPos{0};
+    /// Iris position.
+    int32_t irisPos{0};
+    /// Hardware iris position.
+    int32_t irisHwPos{0};
+    /// Focus mode.
+    int32_t focusMode{0};
+    /// Filter mode.
+    int32_t filterMode{0};
     /// Autofocus ROI top-left corner horizontal position in pixels.
-    /// Autofocus ROI is rectangle.
-    int afRoiX0{0};
+    int32_t afRoiX0{0};
     /// Autofocus ROI top-left corner vertical position in pixels.
-    /// Autofocus ROI is rectangle.
-    int afRoiY0{0};
+    int32_t afRoiY0{0};
     /// Autofocus ROI bottom-right corner horizontal position in pixels.
-    /// Autofocus ROI is rectangle.
-    int afRoiX1{0};
+    int32_t afRoiX1{0};
     /// Autofocus ROI bottom-right corner vertical position in pixels.
-    /// Autofocus ROI is rectangle.
-    int afRoiY1{0};
-    /// Zoom speed. Lens controller should have zoom speed range from 0 to
-    /// 100% of max hardware zoom speed (parameter ZOOM_HW_MAX_SPEED). If the
-    /// user sets a new parameter value of the ZOOM_HW_SPEED the parameter
-    /// ZOOM_SPEED must be updated automatically. Formula for calculating speed:
-    /// ZOOM_SPEED = ( ZOOM_HW_SPEED / ZOOM_HW_MAX_SPEED) * 100.
-    int zoomSpeed{50};
-    /// Zoom hardware speed. Value depends on implementation and lens hardware.
-    /// The value of the parameters must be <= ZOOM_HW_MAX_SPEED parameter.
-    /// If the user sets a new parameter value of the ZOOM_SPEED parameter
-    /// the parameter ZOOM_HW_SPEED must be updated automatically. Formula for
-    /// calculating hardware speed:
-    /// ZOOM_HW_SPEED = ( ZOOM_SPEED / 100 ) * ZOOM_HW_MAX_SPEED.
-    int zoomHwSpeed{50};
-    /// Maximum zoom hardware speed. Value depends on implementation. If user
-    /// sets new ZOOM_HW_MAX_SPEED value the parameters ZOOM_SPEED must be
-    /// updated automatically. If new value of ZOOM_HW_MAX_SPEED parameter will
-    /// be less than ZOOM_HW_SPEED the parameter ZOOM_HW_SPEED must be reduced
-    /// automatically.
-    int zoomHwMaxSpeed{50};
-    /// Focus speed. Lens controller should have focus speed range from 0 to
-    /// 100% of max hardware focus speed (parameter FOCUS_HW_MAX_SPEED). If the
-    /// user sets a new parameter value of the FOCUS_HW_SPEED the parameter
-    /// FOCUS_SPEED must be updated automatically. Formula for calculating
-    /// speed: FOCUS_SPEED = ( FOCUS_HW_SPEED / FOCUS_HW_MAX_SPEED) * 100.
-    int focusSpeed{50};
-    /// Focus hardware speed. Value depends on on implementation and lens
-    /// hardware. The value of the parameters must be <= FOCUS_HW_MAX_SPEED
-    /// parameter. If the user sets a new parameter value of the FOCUS_SPEED
-    /// parameter the parameter FOCUS_HW_SPEED must be updated automatically.
-    /// Formula for calculating hardware speed:
-    /// FOCUS_HW_SPEED = ( FOCUS_SPEED / 100 ) * FOCUS_HW_MAX_SPEED.
-    int focusHwSpeed{50};
-    /// Maximum focus hardware speed. Value depends on implementation. If user
-    /// sets new FOCUS_HW_MAX_SPEED value the parameters FOCUS_SPEED and
-    /// FOCUS_HW_SPEED must be updated by lens controller automatically.
-    /// If new value of FOCUS_HW_MAX_SPEED parameter will be less than
-    /// FOCUS_HW_SPEED the parameter FOCUS_HW_SPEED must be reduced
-    /// automatically.
-    int focusHwMaxSpeed{50};
-    /// Iris speed. Lens controller should have iris speed range from 0 to 100%
-    /// of max hardware iris speed (parameter IRIS_HW_MAX_SPEED). If the user
-    /// sets a new parameter value of the IRIS_HW_SPEED the parameter IRIS_SPEED
-    /// must be updated automatically. Formula for calculating speed:
-    /// IRIS_SPEED = ( IRIS_HW_SPEED / IRIS_HW_MAX_SPEED) * 100.
-    int irisSpeed{50};
-    /// Iris hardware speed. Value depends on implementation and lens hardware.
-    /// The value of the parameters must be <= IRIS_HW_MAX_SPEED parameter.
-    /// If the user sets a new parameter value of the IRIS_SPEED parameter the
-    /// parameter IRIS_HW_SPEED must be updated automatically. Formula for
-    /// calculating hardware speed:
-    /// IRIS_HW_SPEED = ( IRIS_SPEED / 100 ) * IRIS_HW_MAX_SPEED.
-    int irisHwSpeed{50};
-    /// Maximum iris hardware speed. Value depends on implementation. If user
-    /// sets new IRIS_HW_MAX_SPEED value the parameters IRIS_SPEED and
-    /// IRIS_HW_SPEED must be updated automatically. If new value of
-    /// IRIS_HW_MAX_SPEED parameter will be less than IRIS_HW_SPEED the
-    /// parameter IRIS_HW_SPEED must be reduced automatically.
-    int irisHwMaxSpeed{50};
-    /// Zoom hardware tele limit. Value depends on implementation and lens
-    /// hardware. Lens controller should control zoom position. Lens controller
-    /// should stop zoom moving if hardware zoom position will be out of limits.
-    int zoomHwTeleLimit{65535};
-    /// Zoom hardware wide limit. Value depends on implementation and lens
-    /// hardware. Lens controller should control zoom position. Lens controller
-    /// should stop zoom moving if hardware zoom position will be out of limits.
-    int zoomHwWideLimit{0};
-    /// Focus hardware far limit. Value depends on on implementation and lens
-    /// hardware. Lens controller should control focus position. Lens controller
-    /// should stop focus moving if hardware focus position will be out of
-    /// limits.
-    int focusHwFarLimit{65535};
-    /// Focus hardware near limit. Value depends on implementation and lens
-    /// hardware. Lens controller should control focus position. Lens controller
-    /// should stop focus moving if hardware focus position will be out of
-    /// limits.
-    int focusHwNearLimit{0};
-    /// Iris hardware open limit. Value depends on implementation and lens
-    /// hardware. Lens controller should control iris position. Lens controller
-    /// should stop iris moving if hardware iris position will be out of limits.
-    int irisHwOpenLimit{65535};
-    /// Iris hardware close limit. Value depends on implementation and lens
-    /// hardware. Lens controller should control iris position. Lens controller
-    /// should stop iris moving if hardware iris position will be out of limits.
-    int irisHwCloseLimit{0};
-    /// Focus factor if it was calculated. If not calculated must be -1.
-    /// Value depends on particular lens controller.
+    int32_t afRoiY1{0};
+    /// Zoom speed.
+    int32_t zoomSpeed{DEFAULT_SPEED};
+    /// Zoom hardware speed.
+    int32_t zoomHwSpeed{DEFAULT_SPEED};
+    /// Maximum zoom hardware speed.
+    int32_t zoomHwMaxSpeed{DEFAULT_SPEED};
+    /// Focus speed.
+    int32_t focusSpeed{DEFAULT_SPEED};
+    /// Focus hardware speed.
+    int32_t focusHwSpeed{DEFAULT_SPEED};
+    /// Maximum focus hardware speed.
+    int32_t focusHwMaxSpeed{DEFAULT_SPEED};
+    /// Iris speed.
+    int32_t irisSpeed{DEFAULT_SPEED};
+    /// Iris hardware speed.
+    int32_t irisHwSpeed{DEFAULT_SPEED};
+    /// Maximum iris hardware speed.
+    int32_t irisHwMaxSpeed{DEFAULT_SPEED};
+    /// Zoom hardware tele limit.
+    int32_t zoomHwTeleLimit{DEFAULT_HW_LIMIT};
+    /// Zoom hardware wide limit.
+    int32_t zoomHwWideLimit{0};
+    /// Focus hardware far limit.
+    int32_t focusHwFarLimit{DEFAULT_HW_LIMIT};
+    /// Focus hardware near limit.
+    int32_t focusHwNearLimit{0};
+    /// Iris hardware open limit.
+    int32_t irisHwOpenLimit{DEFAULT_HW_LIMIT};
+    /// Iris hardware close limit.
+    int32_t irisHwCloseLimit{0};
+    /// Focus factor if it was calculated.
     float focusFactor{0.0f};
-    /// Lens connection status. Connection status shows if the lens controller
-    /// has data exchange with lens equipment. For example, if lens has serial
-    /// port lens controller connects to serial port (opens serial port file
-    /// in OS) but lens can be not active (no power). In this case connection
-    /// status shows that lens controller doesn't have data exchange with lens
-    /// equipment. If lens controller has data exchange with lens equipment
-    /// the value is TRUE. If lens controller not initialize the connection
-    /// status always FALSE. Value: false - not connected. true - connected.
+    /// Lens connection status.
     bool isConnected{false};
-    /// Focus hardware speed in autofocus mode. Value depends on implementation
-    /// and lens hardware.
-    int afHwSpeed{50};
-    /// Threshold for changes of focus factor to start refocus. Value:
-    /// 0% - no check, 100% - changing x2.
+    /// Focus hardware speed in autofocus mode.
+    int32_t afHwSpeed{DEFAULT_SPEED};
+    /// Threshold for changes of focus factor to start refocus.
     float focusFactorThreshold{0.0f};
-    /// Timeout for automatic refocus in seconds. Value:
-    /// 0 - no automatic refocus, 100000 - maximum value.
-    int refocusTimeoutSec{0};
-    /// Flag about active autofocus algorithm. Value: 0 - autofocus not working,
-    /// 1 - working.
+    /// Timeout for automatic refocus in seconds.
+    int32_t refocusTimeoutSec{0};
+    /// Flag about active autofocus algorithm.
     bool afIsActive{false};
-    /// Iris mode. Value depends on implementation but it is recommended to keep
-    /// default values: 0 - manual iris control, 1 - auto iris control.
-    int irisMode{0};
+    /// Iris mode.
+    int32_t irisMode{0};
     /// ROI width (pixels) for autofocus algorithm when lens controller detects
-    /// ROI position automatically. Value: from 8 to (video frame width -
-    /// AUTO_AF_ROI_BORDER * 2).
-    int autoAfRoiWidth{150};
+    /// ROI position automatically.
+    int32_t autoAfRoiWidth{DEFAULT_AF_ROI_SIZE};
     /// ROI height (pixels) for autofocus algorithm when lens controller detects
-    /// ROI position automatically. Value: from 8 to (video frame height -
-    /// AUTO_AF_ROI_BORDER * 2).
-    int autoAfRoiHeight{150};
+    /// ROI position automatically.
+    int32_t autoAfRoiHeight{DEFAULT_AF_ROI_SIZE};
     /// Video frame border size (along vertical and horizontal axes).
-    /// Value: border size from 0 to video
-    /// frame min(video frame width/height) / 2.
-    int autoAfRoiBorder{100};
-    /// AF ROI mode (write/read). Value: 0 - Manual position, 1 - Auto position.
-    int afRoiMode{0};
-    /// Lens extender mode. Value depends on implementation but it is
-    /// recommended to keep default values: 0 - no extender, 1 - x2 extender.
-    int extenderMode{0};
-    /// Lens stabilization mode. Value depends on implementation but it is
-    /// recommended to keep default values: 0 - no stabilization,
-    /// 1 - stabilization.
-    int stabiliserMode{0};
-    /// Autofocus range. Value depends on implementation.
-    int afRange{0};
-    /// Current horizontal Field of view, degree. Field of view calculated by
-    /// lens controller according to initial params or by reading directly from
-    /// lens hardware.
+    int32_t autoAfRoiBorder{DEFAULT_AF_ROI_BORDER};
+    /// AF ROI mode (write/read).
+    int32_t afRoiMode{0};
+    /// Lens extender mode.
+    int32_t extenderMode{0};
+    /// Lens stabilization mode.
+    int32_t stabiliserMode{0};
+    /// Autofocus range.
+    int32_t afRange{0};
+    /// Current horizontal field of view, degrees.
     float xFovDeg{1.0f};
-    /// Current vertical Field of view, degree. Field of view calculated by lens
-    /// controller according to initial params or by reading directly from lens
-    /// hardware.
+    /// Current vertical field of view, degrees.
     float yFovDeg{1.0f};
-    /// Logging mode. Values: 0 - Disable, 1 - Only file, 2 - Only terminal,
-    /// 3 - File and terminal.
-    int logMode{0};
+    /// Logging mode.
+    int32_t logMode{0};
     /// Lens temperature, degree (read only).
     float temperature{0.0f};
-    /// Lens controller initialization status. Open status shows if the lens
-    /// controller initialized or not but doesn't show if lens controller has
-    /// communication with lens equipment. For example, if lens has serial port
-    /// lens controller connects to serial port (opens serial port file in OS)
-    /// but lens can be not active (no power). In this case open status just
-    /// shows that lens controller has opened serial port.
-    /// Values: false - not open (not initialized), true - open (initialized).
+    /// Lens controller initialization status.
     bool isOpen{false};
-    /// Lens type. Value depends on implementation. Type allows to lens
-    /// initialize necessary parameters for particular lens hardware.
-    int type{0};
-    /// Lens custom parameter. Value depends on particular lens controller.
-    /// Custom parameters used when particular lens equipment has specific
-    /// unusual parameter.
+    /// Lens type.
+    int32_t type{0};
+    /// Lens custom parameter.
     float custom1{0.0f};
-    /// Lens custom parameter. Value depends on particular lens controller.
-    /// Custom parameters used when particular lens equipment has specific
-    /// unusual parameter.
+    /// Lens custom parameter.
     float custom2{0.0f};
-    /// Lens custom parameter. Value depends on particular lens controller.
-    /// Custom parameters used when particular lens equipment has specific
-    /// unusual parameter.
+    /// Lens custom parameter.
     float custom3{0.0f};
-    /// List of points to calculate field of view. Lens controller should
-    /// calculate FOV table according to given list of points using
-    /// approximation.
-    std::vector<FovPoint> fovPoints{std::vector<FovPoint>()};
+    /// List of points to calculate field of view.
+    std::vector<FovPoint> fovPoints{};
 
+    /// Macro from ConfigReader to make params readable/writable from JSON.
     JSON_READABLE(LensParams, initString, focusMode, filterMode,
                   afRoiX0, afRoiY0, afRoiX1, afRoiY1, zoomHwMaxSpeed,
                   focusHwMaxSpeed, irisHwMaxSpeed, zoomHwTeleLimit,
@@ -1220,343 +1077,266 @@ public:
                   afRoiMode, extenderMode, stabiliserMode, afRange,
                   logMode, type, custom1, custom2, custom3, fovPoints)
 
-    /**
-     * @brief Default constructor.
-     */
-    LensParams() = default;
+    /// Encode (serialize) params.
+    [[nodiscard]] bool encode(uint8_t* data, int32_t bufferSize, int32_t& size,
+                              LensParamsMask* mask = nullptr) const;
 
-    /**
-     * @brief Copy constructor.
-     * @param src Source object.
-     */
-    LensParams(const LensParams& src) = default;
-
-    /**
-     * @brief Move constructor.
-     * @param src Source object.
-     */
-    LensParams(LensParams&& src) = default;
-
-    /**
-     * @brief Copy assignment operator.
-     * @param src Source object.
-     * @return Reference to this object.
-     */
-    LensParams& operator= (const LensParams& src) = default;
-
-    /**
-     * @brief Move assignment operator.
-     * @param src Source object.
-     * @return Reference to this object.
-     */
-    LensParams& operator= (LensParams&& src) = default;
-
-    /**
-     * @brief Encode (serialize) params.
-     *
-     * The method doesn't encode initString and fovPoints. The encoded data
-     * consists of the header (data type, version Major and Minor, params mask
-     * of 7 bytes: one bit for each field of LensParamsMask) and the values of
-     * the selected params in the order of the LensParamsMask fields. Values of
-     * int and float fields use 4 bytes in the byte order of the host, values
-     * of bool fields use 1 byte.
-     *
-     * @param data Pointer to data buffer. Must not be nullptr and must be
-     * valid for bufferSize bytes.
-     * @param bufferSize Size of the data buffer, bytes. Must be >= 201 (the
-     * size of the data with all params encoded).
-     * @param size Size of the encoded data, bytes. Set to 0 if the params
-     * are not encoded.
-     * @param mask Pointer to params mask. If nullptr all params are encoded.
-     * @return TRUE if params encoded or FALSE if not (data is nullptr or
-     * bufferSize < 201).
-     */
-    bool encode(uint8_t* data, int bufferSize, int& size,
-                LensParamsMask* mask = nullptr);
-
-    /**
-     * @brief Decode (deserialize) params encoded by encode(...) method.
-     *
-     * The method doesn't decode initString and fovPoints: initString is set
-     * to empty string and fovPoints is cleared. The method checks data type,
-     * version (Major and Minor) and params mask, and checks that each encoded
-     * value is inside the data before reading it. Params which are not
-     * encoded are set to 0 (FALSE for bool params). Bytes after the last
-     * encoded value are ignored. Values of params are not checked against any
-     * range: the lens controller must validate them before use.
-     *
-     * @param data Pointer to encoded data. Must not be nullptr and must be
-     * valid for dataSize bytes.
-     * @param dataSize Size of the encoded data, bytes.
-     * @return TRUE if params decoded or FALSE if not. If FALSE is returned
-     * the object is not changed.
-     */
-    bool decode(uint8_t* data, int dataSize);
+    /// Decode (deserialize) params encoded by encode(...) method.
+    [[nodiscard]] bool decode(uint8_t* data, int32_t dataSize);
 };
-}
 ```
 
-**Table 4** - LensParams class fields description is equivalent to **LensParam** enum description.
+**Table 5** - Fields of the **LensParams** class. The names in capital letters are the parameters of [LensParam](#lensparam-enum) enum: a field has the value which the [getParam(...)](#getparam-method) method returns for the parameter.
 
-| Field                | type     | Description                                                  |
-| -------------------- | -------- | ------------------------------------------------------------ |
-| initString           | string   | Initialization string (equivalent in initialization string format in [openLens(...)](#openlens-method) method). Particular lens controller can have unique init string format. But it is recommended to use '**;**' symbol to divide parts of initialization string. Recommended initialization string format for controllers which uses serial port: **"/dev/ttyUSB0;9600;100"** ("/dev/ttyUSB0" - serial port name, "9600" - baudrate, "100" - serial port read timeout). |
-| zoomPos              | int      | Zoom position. Lens controller should have zoom range from 0 (full wide) to 65535 (full tele) regardless of the hardware value of the zoom position. If the minimum and maximum zoom position limits are set by the user in the lens parameters, the range of the hardware zoom position must be scaled to the user space 0-65535 range. Parameter value: zoom position 0-65535. User should be able to set zoom movement speed via lens parameters. |
-| zoomHwPos            | int      | Hardware zoom position. Parameter value depends on implementation and lens hardware. |
-| focusPos             | int      | Focus position. Lens controller should have focus range from 0 (full near) to 65535 (full far) regardless of the hardware value of the focus position. If the minimum and maximum focus position limits are set by the user in the lens parameters, the range of the hardware focus position must be scaled to the 0-65535 user space range. Parameter value: focus position 0-65535. User should be able to set focus movement speed via lens parameters. |
-| focusHwPos           | int      | Hardware focus position. Parameter value depends on implementation and lens hardware. |
-| irisPos              | int      | Iris position. Lens controller should have iris range from 0 (full close) to 65535 (full far) regardless of the hardware value of the iris position. If the minimum and maximum iris position limits are set by the user in the lens parameters, the range of the hardware iris position must be scaled to the 0-65535 user space range. Parameter value: iris position 0-65535. User should be able to set iris movement speed via lens parameters. |
-| irisHwPos            | int      | Hardware iris position. Parameter value depends on implementation. |
-| focusMode            | int      | Focus mode. Parameter value depends on implementation but it is recommended to keep default values: 0 - Manual focus control, 1 - Auto focus control. |
-| filterMode           | int      | Filter mode. Parameter value depends on implementation but it is recommended to keep default values: 0 - Filter on, 1 - Filter off. |
-| afRoiX0              | int      | Autofocus ROI top-left corner horizontal position in pixels. Autofocus ROI is rectangle. |
-| afRoiY0              | int      | Autofocus ROI top-left corner vertical position in pixels. Autofocus ROI is rectangle. |
-| afRoiX1              | int      | Autofocus ROI bottom-right corner horizontal position in pixels. Autofocus ROI is rectangle. |
-| afRoiY1              | int      | Autofocus ROI bottom-right corner vertical position in pixels. Autofocus ROI is rectangle. |
-| zoomSpeed            | int      | Zoom speed. Lens controller should have zoom speed range from 0 to 100% of max hardware zoom speed (parameter zoomHwMaxSpeed). If the user sets a new parameter value of the ZOOM_HW_SPEED (with [setParam(...)](#setparam-method) method) the parameter zoomSpeed must be updated automatically. Formula for calculating speed: zoomSpeed = ( zoomHwSpeed / zoomHwMaxSpeed) * 100. |
-| zoomHwSpeed          | int      | Zoom hardware speed. Value depends on implementation and lens hardware. The value of the parameters must be <= zoomHwMaxSpeed parameter. If the user sets a new parameter value of the ZOOM_SPEED (with [setParam(...)](#setparam-method) method) parameter the parameter zoomHwSpeed must be updated automatically. Formula for calculating hardware speed: zoomHwSpeed = ( zoomSpeed / 100 ) * zoomHwMaxSpeed. |
-| zoomHwMaxSpeed       | int      | Maximum zoom hardware speed. Value depends on implementation. If user sets new ZOOM_HW_MAX_SPEED value (with [setParam(...)](#setparam-method) method) the parameter zoomSpeed must be updated automatically. If new value of zoomHwMaxSpeed parameter will be less than zoomHwSpeed the parameter zoomHwSpeed must be reduced automatically. |
-| focusSpeed           | int      | Focus speed. Lens controller should have focus speed range from 0 to 100% of max hardware focus speed (parameter focusHwMaxSpeed). If the user sets a new parameter value of the FOCUS_HW_SPEED (with [setParam(...)](#setparam-method) method) the parameter focusSpeed must be updated automatically. Formula for calculating speed: focusSpeed = ( focusHwSpeed / focusHwMaxSpeed) * 100. |
-| focusHwSpeed         | int      | Focus hardware speed. Value depends on on implementation and lens hardware. The value of the parameters must be <= focusHwMaxSpeed parameter. If the user sets a new parameter value of the FOCUS_SPEED parameter (with [setParam(...)](#setparam-method) method) the parameter focusHwSpeed must be updated automatically. Formula for calculating hardware speed: focusHwSpeed = ( focusSpeed / 100 ) * focusHwMaxSpeed. |
-| focusHwMaxSpeed      | int      | Maximum focus hardware speed. Value depends on implementation. If user sets new FOCUS_HW_MAX_SPEED value (with [setParam(...)](#setparam-method) method) the parameter focusSpeed must be updated by lens controller automatically. If new value of focusHwMaxSpeed parameter will be less than focusHwSpeed the parameter focusHwSpeed must be reduced automatically. |
-| irisSpeed            | int      | Iris speed. Lens controller should have iris speed range from 0 to 100% of max hardware iris speed (parameter irisHwMaxSpeed). If the user sets a new parameter value of the IRIS_HW_SPEED (with [setParam(...)](#setparam-method) method) the parameter irisSpeed must be updated automatically. Formula for calculating speed: irisSpeed = ( irisHwSpeed / irisHwMaxSpeed) * 100. |
-| irisHwSpeed          | int      | Iris hardware speed. Value depends on implementation and lens hardware. The value of the parameters must be <= IRIS_HW_MAX_SPEED parameter. If the user sets a new parameter value of the IRIS_SPEED (with [setParam(...)](#setparam-method) method) the parameter irisHwSpeed must be updated automatically. Formula for calculating hardware speed: irisHwSpeed = ( irisSpeed / 100 ) * irisHwMaxSpeed. |
-| irisHwMaxSpeed       | int      | Maximum iris hardware speed. Value depends on implementation. If user sets new IRIS_HW_MAX_SPEED (with [setParam(...)](#setparam-method) method) the parameter irisSpeed must be updated automatically. If new value of irisHwMaxSpeed parameter will be less than irisHwSpeed the parameter irisHwSpeed must be reduced automatically. |
-| zoomHwTeleLimit      | int      | Zoom hardware tele limit. Value depends on implementation and lens hardware. Lens controller should control zoom position. Lens controller should stop zoom moving if hardware zoom position will be out of limits. |
-| zoomHwWideLimit      | int      | Zoom hardware wide limit. Value depends on implementation and lens hardware. Lens controller should control zoom position. Lens controller should stop zoom moving if hardware zoom position will be out of limits. |
-| focusHwFarLimit      | int      | Focus hardware far limit. Value depends on on implementation and lens hardware. Lens controller should control focus position. Lens controller should stop focus moving if hardware focus position will be out of limits. |
-| focusHwNearLimit     | int      | Focus hardware near limit. Value depends on implementation and lens hardware. Lens controller should control focus position. Lens controller should stop focus moving if hardware focus position will be out of limits. |
-| irisHwOpenLimit      | int      | Iris hardware open limit. Value depends on implementation and lens hardware. Lens controller should control iris position. Lens controller should stop iris moving if hardware iris position will be out of limits. |
-| irisHwCloseLimit     | int      | Iris hardware close limit. Value depends on implementation and lens hardware. Lens controller should control iris position. Lens controller should stop iris moving if hardware iris position will be out of limits. |
-| focusFactor          | float    | Focus factor if it was calculated. If not calculated must be -1. Value depends on particular lens controller. |
-| isConnected          | bool     | Lens connection status. Connection status shows if the lens controller has data exchange with lens equipment. For example, if lens has serial port lens controller connects to serial port (opens serial port file in OS) but lens can be not active (no power). In this case connection status shows that lens controller doesn't have data exchange with lens equipment. If lens controller has data exchange with lens equipment the parameter will be TRUE. If lens controller not initialize the connection status always FALSE. Value: false - not connected. true - connected. |
-| afHwSpeed            | int      | Focus hardware speed in autofocus mode. Value depends on implementation and lens hardware. |
-| focusFactorThreshold | float    | Threshold for changes of focus factor to start refocus. Value: 0% - no check, 100% - changing x2. |
-| refocusTimeoutSec    | int      | Timeout for automatic refocus in seconds. Value: 0 - no automatic refocus, 100000 - maximum value. |
-| afIsActive           | bool     | Flag about active autofocus algorithm. Value: 0 - autofocus not working, 1 - working. |
-| irisMode             | int      | Iris mode. Value depends on implementation but it is recommended to keep default values: 0 - manual iris control, 1 - auto iris control. |
-| autoAfRoiWidth       | int      | ROI width (pixels) for autofocus algorithm when lens controller detects ROI position automatically. Value: from 8 to (video frame width - autoAfRoiBorder * 2). |
-| autoAfRoiHeight      | int      | ROI height (pixels) for autofocus algorithm when lens controller detects ROI position automatically. Value: from 8 to (video frame height - autoAfRoiBorder * 2). |
-| autoAfRoiBorder      | int      | Video frame border size (along vertical and horizontal axes). Value: border size from 0 to minimum of video frame width / 2 and height / 2. |
-| afRoiMode            | int      | AF ROI mode. Value: 0 - Manual position, 1 - Auto position. |
-| extenderMode         | int      | Lens extender mode. Value depends on implementation but it is recommended to keep default values: 0 - no extender, 1 - x2 extender. |
-| stabiliserMode       | int      | Lens stabilization mode. Value depends on implementation but it is recommended to keep default values: 0 - no stabilization, 1 - stabilization. |
-| afRange              | int      | Autofocus range. Value depends on implementation.            |
-| xFovDeg              | float    | Current horizontal Field of view, degree. Field of view calculated by lens controller according to initial params or by reading directly from lens hardware. |
-| yFovDeg              | float    | Current vertical Field of view, degree. Field of view calculated by lens controller according to initial params or by reading directly from lens hardware. |
-| logMode              | int      | Logging mode. Values: 0 - Disable, 1 - Only file, 2 - Only terminal, 3 - File and terminal. |
-| temperature          | float    | Lens temperature, degree.                                    |
-| isOpen               | bool     | Lens controller initialization status. Open status shows if the lens controller initialized or not but doesn't show if lens controller has communication with lens equipment. For example, if lens has serial port lens controller connects to serial port (opens serial port file in OS) but lens can be not active (no power). In this case open status just shows that lens controller has opened serial port. Values: FALSE - not open (not initialized), TRUE - open (initialized). |
-| type                 | int      | Lens type. Value depends on implementation. Type allows to lens initialize necessary parameters for particular lens hardware. |
-| custom1              | float    | Lens custom parameter. Value depends on particular lens controller. Custom parameters used when particular lens equipment has specific unusual parameter. |
-| custom2              | float    | Lens custom parameter. Value depends on particular lens controller. Custom parameters used when particular lens equipment has specific unusual parameter. |
-| custom3              | float    | Lens custom parameter. Value depends on particular lens controller. Custom parameters used when particular lens equipment has specific unusual parameter. |
-| fovPoints            | FovPoint | List of points to calculate field of view. Lens controller should calculate FOV table according to given list of points using approximation (if provided by user). Each point includes (**FovPoint** class):<br />- **hwZoomPos** - hardware zoom position.<br />- **xFovDeg** - horizontal FOV, degree for hwZoomPos.<br />- **yFovDeg** - vertical FOV, degree for hwZoomPos. |
-
-**Note:** *LensParams class fields listed in Table 4 **must** reflect params set/get by methods setParam(...) and getParam(...).*
+| Field                | Type                    | Description                                                  |
+| -------------------- | ----------------------- | ------------------------------------------------------------ |
+| initString           | std::string             | Initialization string. A lens controller can have its own format of the string, but it is recommended to divide the parts of the string by the symbol ';'. Recommended format for a controller which uses a serial port: "/dev/ttyUSB0;9600;100" ("/dev/ttyUSB0" - name of the serial port, "9600" - baudrate, "100" - timeout of reading from the port). Default value: "/dev/ttyUSB0;9600;20". |
+| zoomPos              | int32_t                 | Zoom position. Setting a parameter is equivalent to the command ZOOM_TO_POS. Lens controller should have zoom range from 0 (full wide) to 65535 (full tele) regardless of the hardware value of the zoom position. If the minimum and maximum zoom position limits are set by the user in the lens parameters, the range of the hardware zoom position must be scaled to the user space 0-65535 range. Parameter value: zoom position 0-65535. User should be able to set zoom movement speed via lens parameters. Default value: 0. |
+| zoomHwPos            | int32_t                 | Hardware zoom position. Parameter value depends on implementation and lens hardware. Default value: 0. |
+| focusPos             | int32_t                 | Focus position. Setting a parameter is equivalent to the command FOCUS_TO_POS. Lens controller should have focus range from 0 (full near) to 65535 (full far) regardless of the hardware value of the focus position. If the minimum and maximum focus position limits are set by the user in the lens parameters, the range of the hardware focus position must be scaled to the 0-65535 user space range. Parameter value: focus position 0-65535. User should be able to set focus movement speed via lens parameters. Default value: 0. |
+| focusHwPos           | int32_t                 | Hardware focus position. Parameter value depends on implementation and lens hardware. Default value: 0. |
+| irisPos              | int32_t                 | Iris position. Setting a parameter is equivalent to the command IRIS_TO_POS. Lens controller should have iris range from 0 (full close) to 65535 (full open) regardless of the hardware value of the iris position. If the minimum and maximum iris position limits are set by the user in the lens parameters, the range of the hardware iris position must be scaled to the 0-65535 user space range. Parameter value: iris position 0-65535. User should be able to set iris movement speed via lens parameters. Default value: 0. |
+| irisHwPos            | int32_t                 | Hardware iris position. Parameter value depends on implementation. Default value: 0. |
+| focusMode            | int32_t                 | Focus mode. Parameter value depends on implementation but it is recommended to keep default values: 0 - Manual focus control, 1 - Auto focus control. Default value: 0. |
+| filterMode           | int32_t                 | Filter mode. Parameter value depends on implementation but it is recommended to keep default values: 0 - Filter on, 1 - Filter off. Default value: 0. |
+| afRoiX0              | int32_t                 | Autofocus ROI top-left corner horizontal position in pixels. Autofocus ROI is rectangle. Default value: 0. |
+| afRoiY0              | int32_t                 | Autofocus ROI top-left corner vertical position in pixels. Autofocus ROI is rectangle. Default value: 0. |
+| afRoiX1              | int32_t                 | Autofocus ROI bottom-right corner horizontal position in pixels. Autofocus ROI is rectangle. Default value: 0. |
+| afRoiY1              | int32_t                 | Autofocus ROI bottom-right corner vertical position in pixels. Autofocus ROI is rectangle. Default value: 0. |
+| zoomSpeed            | int32_t                 | Zoom speed. Lens controller should have zoom speed range from 0 to 100% of max hardware zoom speed (parameter ZOOM_HW_MAX_SPEED). If the user sets a new parameter value of the ZOOM_HW_SPEED the parameter ZOOM_SPEED must be updated automatically. Formula for calculating speed: ZOOM_SPEED = ( ZOOM_HW_SPEED / ZOOM_HW_MAX_SPEED) * 100. Default value: 50. |
+| zoomHwSpeed          | int32_t                 | Zoom hardware speed. Value depends on implementation and lens hardware. The value of the parameter must be <= ZOOM_HW_MAX_SPEED parameter. If the user sets a new parameter value of the ZOOM_SPEED parameter the parameter ZOOM_HW_SPEED must be updated automatically. Formula for calculating hardware speed: ZOOM_HW_SPEED = ( ZOOM_SPEED / 100 ) * ZOOM_HW_MAX_SPEED. Default value: 50. |
+| zoomHwMaxSpeed       | int32_t                 | Maximum zoom hardware speed. Value depends on implementation. If user sets new ZOOM_HW_MAX_SPEED value the parameter ZOOM_SPEED must be updated automatically. If new value of ZOOM_HW_MAX_SPEED parameter will be less than ZOOM_HW_SPEED the parameter ZOOM_HW_SPEED must be reduced automatically. Default value: 50. |
+| focusSpeed           | int32_t                 | Focus speed. Lens controller should have focus speed range from 0 to 100% of max hardware focus speed (parameter FOCUS_HW_MAX_SPEED). If the user sets a new parameter value of the FOCUS_HW_SPEED the parameter FOCUS_SPEED must be updated automatically. Formula for calculating speed: FOCUS_SPEED = ( FOCUS_HW_SPEED / FOCUS_HW_MAX_SPEED) * 100. Default value: 50. |
+| focusHwSpeed         | int32_t                 | Focus hardware speed. Value depends on implementation and lens hardware. The value of the parameter must be <= FOCUS_HW_MAX_SPEED parameter. If the user sets a new parameter value of the FOCUS_SPEED parameter the parameter FOCUS_HW_SPEED must be updated automatically. Formula for calculating hardware speed: FOCUS_HW_SPEED = ( FOCUS_SPEED / 100 ) * FOCUS_HW_MAX_SPEED. Default value: 50. |
+| focusHwMaxSpeed      | int32_t                 | Maximum focus hardware speed. Value depends on implementation. If user sets new FOCUS_HW_MAX_SPEED value the parameters FOCUS_SPEED and FOCUS_HW_SPEED must be updated by lens controller automatically. If new value of FOCUS_HW_MAX_SPEED parameter will be less than FOCUS_HW_SPEED the parameter FOCUS_HW_SPEED must be reduced automatically. Default value: 50. |
+| irisSpeed            | int32_t                 | Iris speed. Lens controller should have iris speed range from 0 to 100% of max hardware iris speed (parameter IRIS_HW_MAX_SPEED). If the user sets a new parameter value of the IRIS_HW_SPEED the parameter IRIS_SPEED must be updated automatically. Formula for calculating speed: IRIS_SPEED = ( IRIS_HW_SPEED / IRIS_HW_MAX_SPEED) * 100. Default value: 50. |
+| irisHwSpeed          | int32_t                 | Iris hardware speed. Value depends on implementation and lens hardware. The value of the parameter must be <= IRIS_HW_MAX_SPEED parameter. If the user sets a new parameter value of the IRIS_SPEED parameter the parameter IRIS_HW_SPEED must be updated automatically. Formula for calculating hardware speed: IRIS_HW_SPEED = ( IRIS_SPEED / 100 ) * IRIS_HW_MAX_SPEED. Default value: 50. |
+| irisHwMaxSpeed       | int32_t                 | Maximum iris hardware speed. Value depends on implementation. If user sets new IRIS_HW_MAX_SPEED value the parameters IRIS_SPEED and IRIS_HW_SPEED must be updated automatically. If new value of IRIS_HW_MAX_SPEED parameter will be less than IRIS_HW_SPEED the parameter IRIS_HW_SPEED must be reduced automatically. Default value: 50. |
+| zoomHwTeleLimit      | int32_t                 | Zoom hardware tele limit. Value depends on implementation and lens hardware. Lens controller should control zoom position. Lens controller should stop zoom moving if hardware zoom position will be out of limits. Default value: 65535. |
+| zoomHwWideLimit      | int32_t                 | Zoom hardware wide limit. Value depends on implementation and lens hardware. Lens controller should control zoom position. Lens controller should stop zoom moving if hardware zoom position will be out of limits. Default value: 0. |
+| focusHwFarLimit      | int32_t                 | Focus hardware far limit. Value depends on implementation and lens hardware. Lens controller should control focus position. Lens controller should stop focus moving if hardware focus position will be out of limits. Default value: 65535. |
+| focusHwNearLimit     | int32_t                 | Focus hardware near limit. Value depends on implementation and lens hardware. Lens controller should control focus position. Lens controller should stop focus moving if hardware focus position will be out of limits. Default value: 0. |
+| irisHwOpenLimit      | int32_t                 | Iris hardware open limit. Value depends on implementation and lens hardware. Lens controller should control iris position. Lens controller should stop iris moving if hardware iris position will be out of limits. Default value: 65535. |
+| irisHwCloseLimit     | int32_t                 | Iris hardware close limit. Value depends on implementation and lens hardware. Lens controller should control iris position. Lens controller should stop iris moving if hardware iris position will be out of limits. Default value: 0. |
+| focusFactor          | float                   | Focus factor if it was calculated. If not calculated must be -1. Value depends on particular lens controller. Default value: 0.0. |
+| isConnected          | bool                    | Lens connection status. Connection status shows if the lens controller has data exchange with lens equipment. For example, if lens has serial port lens controller connects to serial port (opens serial port file in OS) but lens can be not active (no power). In this case connection status shows that lens controller doesn't have data exchange with lens equipment. If lens controller has data exchange with lens equipment the value is TRUE. If lens controller not initialize the connection status always FALSE. Value: false - not connected. true - connected. Default value: false. |
+| afHwSpeed            | int32_t                 | Focus hardware speed in autofocus mode. Value depends on implementation and lens hardware. Default value: 50. |
+| focusFactorThreshold | float                   | Threshold for changes of focus factor to start refocus. Value: 0% - no check, 100% - changing x2. Default value: 0.0. |
+| refocusTimeoutSec    | int32_t                 | Timeout for automatic refocus in seconds. Value: 0 - no automatic refocus, 100000 - maximum value. Default value: 0. |
+| afIsActive           | bool                    | Flag about active autofocus algorithm. Value: 0 - autofocus not working, 1 - working. Default value: false. |
+| irisMode             | int32_t                 | Iris mode. Value depends on implementation but it is recommended to keep default values: 0 - manual iris control, 1 - auto iris control. Default value: 0. |
+| autoAfRoiWidth       | int32_t                 | ROI width (pixels) for autofocus algorithm when lens controller detects ROI position automatically. Value: from 8 to (video frame width - AUTO_AF_ROI_BORDER * 2). Default value: 150. |
+| autoAfRoiHeight      | int32_t                 | ROI height (pixels) for autofocus algorithm when lens controller detects ROI position automatically. Value: from 8 to (video frame height - AUTO_AF_ROI_BORDER * 2). Default value: 150. |
+| autoAfRoiBorder      | int32_t                 | Video frame border size (along vertical and horizontal axes). Value: border size from 0 to video frame min(video frame width/height) / 2. Default value: 100. |
+| afRoiMode            | int32_t                 | AF ROI mode. Value: 0 - Manual position, 1 - Auto position. Default value: 0. |
+| extenderMode         | int32_t                 | Lens extender mode. Value depends on implementation but it is recommended to keep default values: 0 - no extender, 1 - x2 extender. Default value: 0. |
+| stabiliserMode       | int32_t                 | Lens stabilization mode. Value depends on implementation but it is recommended to keep default values: 0 - no stabilization, 1 - stabilization. Default value: 0. |
+| afRange              | int32_t                 | Autofocus range. Value depends on implementation. Default value: 0. |
+| xFovDeg              | float                   | Current horizontal field of view, degrees. Field of view is calculated by lens controller according to initial params or by reading directly from lens hardware. Default value: 1.0. |
+| yFovDeg              | float                   | Current vertical field of view, degrees. Field of view is calculated by lens controller according to initial params or by reading directly from lens hardware. Default value: 1.0. |
+| logMode              | int32_t                 | Logging mode. Values: 0 - Disable, 1 - Only file, 2 - Only terminal, 3 - File and terminal. Default value: 0. |
+| temperature          | float                   | Lens temperature, degree. Default value: 0.0.                |
+| isOpen               | bool                    | Lens controller initialization status. Open status shows if the lens controller initialized or not but doesn't show if lens controller has communication with lens equipment. For example, if lens has serial port lens controller connects to serial port (opens serial port file in OS) but lens can be not active (no power). In this case open status just shows that lens controller has opened serial port. Values: false - not open (not initialized), true - open (initialized). Default value: false. |
+| type                 | int32_t                 | Lens type. Value depends on implementation. Type allows to lens initialize necessary parameters for particular lens hardware. Default value: 0. |
+| custom1              | float                   | Lens custom parameter. Value depends on particular lens controller. Custom parameters used when particular lens equipment has specific unusual parameter. Default value: 0.0. |
+| custom2              | float                   | Lens custom parameter. Value depends on particular lens controller. Custom parameters used when particular lens equipment has specific unusual parameter. Default value: 0.0. |
+| custom3              | float                   | Lens custom parameter. Value depends on particular lens controller. Custom parameters used when particular lens equipment has specific unusual parameter. Default value: 0.0. |
+| fovPoints            | `std::vector<FovPoint>` | List of points of the field of view ([FovPoint](#fovpoint-class) class). The lens controller calculates the field of view between the points. Default value: empty. |
 
 
 
-## Serialize lens params
+## Serialize params
 
-[LensParams](#lensparams-class-description) class provides method **encode(...)** to serialize lens params (fields of [LensParams](#lensparams-class-description) class, see Table 4). Serialization of lens params necessary in case when you need to send lens params via communication channels. Method doesn't encode **initString** string field and **fovPoints**. Method provides options to exclude particular parameters from serialization. To do this method inserts binary mask (7 bytes) where each bit represents particular parameter and **decode(...)** method recognizes it. Method declaration:
+The **encode(...)** method serializes the params into a buffer, for example to send them over a communication channel. The mask excludes fields from the data. The fields **initString** and **fovPoints** are never encoded. The method does not change the object. Method declaration:
 
 ```cpp
-bool encode(uint8_t* data, int bufferSize, int& size, LensParamsMask* mask = nullptr);
+[[nodiscard]] bool encode(uint8_t* data, int32_t bufferSize, int32_t& size,
+                          LensParamsMask* mask = nullptr) const;
 ```
 
-| Parameter  | Value                                                        |
+| Parameter  | Description                                                  |
 | ---------- | ------------------------------------------------------------ |
-| data       | Pointer to data buffer. Must not be nullptr.                 |
-| bufferSize | Data buffer size. Buffer size must be >= 201 bytes (the size of data with all parameters) regardless of the mask. |
-| size       | Size of encoded data. Set to 0 if the parameters are not encoded. |
-| mask       | Parameters mask - pointer to **LensParamsMask** structure. **LensParamsMask** (declared in **Lens.h** file) determines flags for each field (parameter) declared in [LensParams](#lensparams-class-description) class. If the user wants to exclude any parameters from serialization, he can put a pointer to the mask. If the user wants to exclude a particular parameter from serialization, he should set the corresponding flag of the **LensParamsMask** structure to **false**. If **mask** is nullptr all parameters are encoded. |
+| data       | Pointer to the buffer for the encoded data. Must not be nullptr. The buffer belongs to the caller. The pointer is used only during the call. |
+| bufferSize | Size of the buffer, bytes. Must be at least 201 bytes (the size of the data with all fields), also when the mask excludes fields. |
+| size       | Output value: size of the encoded data, bytes. It is 0 if the params are not encoded. |
+| mask       | Pointer to the [LensParamsMask](#lensparamsmask-struct) structure. If the pointer is nullptr all fields are encoded. The pointer is used only during the call. |
 
-**Returns:** TRUE if the parameters were encoded or FALSE if not (**data** is nullptr or **bufferSize** is less than 201). If the method returns FALSE **size** is set to 0 and nothing is written to the buffer.
+**Returns:** TRUE if the params are encoded or FALSE if not (the pointer to the buffer is nullptr or the buffer is smaller than 201 bytes). If FALSE is returned the buffer is not changed.
 
-The encoded data consists of: data type (1 byte, 0x02), version Major and Minor (2 bytes), mask (7 bytes) and values of the selected parameters. The n-th field of **LensParamsMask** uses the bit (0x80 >> (n % 8)) of the mask byte n / 8 (fields are numbered from 0 in the order of the structure declaration). Values follow the mask in the order of the **LensParamsMask** fields. Values of int and float fields use 4 bytes in the byte order of the host (see [Portability](#portability) section), values of bool fields use 1 byte (0 or 1). The size of encoded data is from 10 bytes (no parameters) to 201 bytes (all parameters).
+**Table 6** - Format of the encoded data. The size of the data is from 10 bytes (no fields) to 201 bytes (all fields).
 
-**LensParamsMask** structure declaration:
+| Bytes   | Content                                                      |
+| ------- | ------------------------------------------------------------ |
+| 1       | Data type: **0x02**.                                         |
+| 1       | Major version of the library.                                |
+| 1       | Minor version of the library.                                |
+| 7       | Mask of the fields in the order of the [LensParamsMask](#lensparamsmask-struct) structure: bit **0x80** of the first byte - **zoomPos**, bit **0x40** of the first byte - **zoomHwPos** and so on to bit **0x40** of the last byte - **custom3**. The other 6 bits of the last byte are 0. |
+| 0 - 191 | Fields whose bit of the mask is 1, in the order of the [LensParamsMask](#lensparamsmask-struct) structure, without gaps. An **int32_t** field: 4 bytes, two's complement value, the least significant byte first. A **float** field: 4 bytes, IEEE 754 single precision value, the least significant byte first. A **bool** field: 1 byte, 0 (false) or 1 (true). |
 
-```cpp
-/**
- * @brief Lens params mask structure.
- *
- * Each flag enables serialization of the LensParams field with the same
- * name (see LensParams::encode(...)).
- */
-typedef struct LensParamsMask
-{
-    bool zoomPos{true};  ///< Serialize zoomPos.
-    bool zoomHwPos{true};  ///< Serialize zoomHwPos.
-    bool focusPos{true};  ///< Serialize focusPos.
-    bool focusHwPos{true};  ///< Serialize focusHwPos.
-    bool irisPos{true};  ///< Serialize irisPos.
-    bool irisHwPos{true};  ///< Serialize irisHwPos.
-    bool focusMode{true};  ///< Serialize focusMode.
-    bool filterMode{true};  ///< Serialize filterMode.
-    bool afRoiX0{true};  ///< Serialize afRoiX0.
-    bool afRoiY0{true};  ///< Serialize afRoiY0.
-    bool afRoiX1{true};  ///< Serialize afRoiX1.
-    bool afRoiY1{true};  ///< Serialize afRoiY1.
-    bool zoomSpeed{true};  ///< Serialize zoomSpeed.
-    bool zoomHwSpeed{true};  ///< Serialize zoomHwSpeed.
-    bool zoomHwMaxSpeed{true};  ///< Serialize zoomHwMaxSpeed.
-    bool focusSpeed{true};  ///< Serialize focusSpeed.
-    bool focusHwSpeed{true};  ///< Serialize focusHwSpeed.
-    bool focusHwMaxSpeed{true};  ///< Serialize focusHwMaxSpeed.
-    bool irisSpeed{true};  ///< Serialize irisSpeed.
-    bool irisHwSpeed{true};  ///< Serialize irisHwSpeed.
-    bool irisHwMaxSpeed{true};  ///< Serialize irisHwMaxSpeed.
-    bool zoomHwTeleLimit{true};  ///< Serialize zoomHwTeleLimit.
-    bool zoomHwWideLimit{true};  ///< Serialize zoomHwWideLimit.
-    bool focusHwFarLimit{true};  ///< Serialize focusHwFarLimit.
-    bool focusHwNearLimit{true};  ///< Serialize focusHwNearLimit.
-    bool irisHwOpenLimit{true};  ///< Serialize irisHwOpenLimit.
-    bool irisHwCloseLimit{true};  ///< Serialize irisHwCloseLimit.
-    bool focusFactor{true};  ///< Serialize focusFactor.
-    bool isConnected{true};  ///< Serialize isConnected.
-    bool afHwSpeed{true};  ///< Serialize afHwSpeed.
-    bool focusFactorThreshold{true};  ///< Serialize focusFactorThreshold.
-    bool refocusTimeoutSec{true};  ///< Serialize refocusTimeoutSec.
-    bool afIsActive{true};  ///< Serialize afIsActive.
-    bool irisMode{true};  ///< Serialize irisMode.
-    bool autoAfRoiWidth{true};  ///< Serialize autoAfRoiWidth.
-    bool autoAfRoiHeight{true};  ///< Serialize autoAfRoiHeight.
-    bool autoAfRoiBorder{true};  ///< Serialize autoAfRoiBorder.
-    bool afRoiMode{true};  ///< Serialize afRoiMode.
-    bool extenderMode{true};  ///< Serialize extenderMode.
-    bool stabiliserMode{true};  ///< Serialize stabiliserMode.
-    bool afRange{true};  ///< Serialize afRange.
-    bool xFovDeg{true};  ///< Serialize xFovDeg.
-    bool yFovDeg{true};  ///< Serialize yFovDeg.
-    bool logMode{true};  ///< Serialize logMode.
-    bool temperature{true};  ///< Serialize temperature.
-    bool isOpen{true};  ///< Serialize isOpen.
-    bool type{true};  ///< Serialize type.
-    bool custom1{true};  ///< Serialize custom1.
-    bool custom2{true};  ///< Serialize custom2.
-    bool custom3{true};  ///< Serialize custom3.
-} LensParamsMask;
-```
-
-Example without parameters mask:
-
-```cpp
-// Encode data.
-rapidpixel::LensParams in;
-in.logMode = 3;
-uint8_t data[1024];
-int size = 0;
-if (!in.encode(data, 1024, size))
-{
-    std::cout << "Can't encode data" << std::endl;
-    return false;
-}
-std::cout << "Encoded data size: " << size << " bytes" << std::endl;
-```
-
-Example with parameters mask:
+All fields are encoded. Example:
 
 ```cpp
 // Prepare params.
-rapidpixel::LensParams in;
-in.logMode = 3;
+constexpr int32_t ZOOM_POS{1000};
+rapidpixel::LensParams params{};
+params.zoomPos = ZOOM_POS;
 
-// Prepare mask.
-rapidpixel::LensParamsMask mask;
-mask.logMode = false; // Exclude logMode. Others by default.
-
-// Encode.
-uint8_t data[1024];
-int size = 0;
-if (!in.encode(data, 1024, size, &mask))
+// Encode (serialize) all params.
+constexpr size_t BUFFER_SIZE{256U};
+std::array<uint8_t, BUFFER_SIZE> buffer{};
+int32_t size{0};
+if (!params.encode(buffer.data(), static_cast<int32_t>(buffer.size()), size))
 {
-    std::cout << "Can't encode data" << std::endl;
+    std::cerr << "Can't encode params" << std::endl;
     return false;
 }
 std::cout << "Encoded data size: " << size << " bytes" << std::endl;
 ```
 
+Console output:
 
-
-## Deserialize lens params
-
-**LensParams** class provides method **decode(...)** to deserialize lens params (fields of **LensParams** class, see Table 4). Deserialization of lens params necessary in case when you need to receive lens params via communication channels. Method automatically recognizes which parameters were serialized by **encode(...)** method. Method doesn't decode fields: **initString** and **fovPoints** (after decoding **initString** is empty and **fovPoints** is empty). Parameters which were not serialized are set to 0 (**false** for bool parameters). Method checks that the data has all values selected by the mask before it changes the object. Bytes after the last value are ignored. Values of the parameters are not checked against any range: lens controller must validate them before use. Method declaration:
-
-```cpp
-bool decode(uint8_t* data, int dataSize);
+```bash
+Encoded data size: 201 bytes
 ```
 
-| Parameter | Value                   |
-| --------- | ----------------------- |
-| data      | Pointer to data buffer. Must not be nullptr. |
-| dataSize  | Size of data, bytes.    |
+The mask excludes the fields **xFovDeg** and **yFovDeg**. Example:
 
-**Returns:** TRUE if data decoded (deserialized) or FALSE if not: **data** is nullptr, **dataSize** is less than 10 (size of the header), data type or version (Major and Minor) is wrong, the mask has bits of unknown fields (the last 6 bits of the last mask byte must be 0) or the data doesn't have all values selected by the mask. If the method returns FALSE the object is not changed.
+```cpp
+// Prepare params.
+constexpr int32_t ZOOM_POS{1000};
+rapidpixel::LensParams params{};
+params.zoomPos = ZOOM_POS;
+
+// Prepare the mask: the field of view is not encoded.
+rapidpixel::LensParamsMask mask{};
+mask.xFovDeg = false;
+mask.yFovDeg = false;
+
+// Encode (serialize) params.
+constexpr size_t BUFFER_SIZE{256U};
+std::array<uint8_t, BUFFER_SIZE> buffer{};
+int32_t size{0};
+if (!params.encode(buffer.data(), static_cast<int32_t>(buffer.size()), size,
+                   &mask))
+{
+    std::cerr << "Can't encode params" << std::endl;
+    return false;
+}
+std::cout << "Encoded data size: " << size << " bytes" << std::endl;
+```
+
+Console output:
+
+```bash
+Encoded data size: 193 bytes
+```
+
+
+
+## Deserialize params
+
+The **decode(...)** method deserializes params which the **encode(...)** method encoded, for example after they are received from a communication channel. The data is not trusted: the method checks the data type, the version, the mask and the size of the data before it reads a field, and it never reads outside of the given size. The method accepts only data whose version bytes are the major and the minor version of the library which decodes it. A field which is not in the data is set to 0 (false for a **bool** field), and the fields **initString** and **fovPoints** are empty after the call. Any byte of a **bool** field which is not 0 is read as true. Bytes after the last field are ignored. The values are not checked against any range: the lens controller checks them before use. Method declaration:
+
+```cpp
+[[nodiscard]] bool decode(uint8_t* data, int32_t dataSize);
+```
+
+| Parameter | Description                                                  |
+| --------- | ------------------------------------------------------------ |
+| data      | Pointer to the encoded data. Must not be nullptr. The method does not change the data. The pointer is used only during the call. |
+| dataSize  | Size of the encoded data, bytes: the number of bytes which can be read from the pointer. |
+
+**Returns:** TRUE if the params are decoded or FALSE if not (the pointer is nullptr, the size is smaller than 10 bytes, the data type or the version is not the one of **Table 6**, one of the last 6 bits of the mask is not 0, the data ends before the last field of the mask, or there is not enough memory). If FALSE is returned the object is not changed.
 
 Example:
 
 ```cpp
-// Encode data.
-rapidpixel::LensParams in;
-uint8_t data[1024];
-int size = 0;
-if (!in.encode(data, 1024, size))
-{
-    std::cout << "Can't encode data" << std::endl;
-    return false;
-}
-std::cout << "Encoded data size: " << size << " bytes" << std::endl;
+// Prepare params.
+constexpr int32_t ZOOM_POS{1000};
+rapidpixel::LensParams params{};
+params.zoomPos = ZOOM_POS;
 
-// Decode data.
-rapidpixel::LensParams out;
-if (!out.decode(data, size))
+// Encode (serialize) all params.
+constexpr size_t BUFFER_SIZE{256U};
+std::array<uint8_t, BUFFER_SIZE> buffer{};
+int32_t size{0};
+if (!params.encode(buffer.data(), static_cast<int32_t>(buffer.size()), size))
 {
-    std::cout << "Can't decode data" << std::endl;
+    std::cerr << "Can't encode params" << std::endl;
     return false;
 }
+
+// Decode (deserialize) params.
+rapidpixel::LensParams decodedParams{};
+if (!decodedParams.decode(buffer.data(), size))
+{
+    std::cerr << "Can't decode params" << std::endl;
+    return false;
+}
+std::cout << "Zoom position: " << decodedParams.zoomPos << std::endl;
+```
+
+Console output:
+
+```bash
+Zoom position: 1000
 ```
 
 
 
 ## Read params from JSON file and write to JSON file
 
-**Lens** interface class library depends on **ConfigReader** library which provides method to read params from JSON file and to write params to JSON file. Example of writing and reading params to JSON file:
+The **ConfigReader** library reads the params from a JSON file and writes them to a JSON file. Example:
 
 ```cpp
-// Prepare params.
-rapidpixel::LensParams in;
-for (int i = 0; i < 5; ++i)
+// Write params to the file.
+constexpr int32_t TELE_POS{50000};
+constexpr float WIDE_FOV{40.0f};
+constexpr float TELE_FOV{2.0f};
+rapidpixel::LensParams in{};
+rapidpixel::FovPoint point{};
+point.xFovDeg = WIDE_FOV;
+point.yFovDeg = WIDE_FOV;
+in.fovPoints.push_back(point);
+point.hwZoomPos = TELE_POS;
+point.xFovDeg = TELE_FOV;
+point.yFovDeg = TELE_FOV;
+in.fovPoints.push_back(point);
+rapidpixel::ConfigReader inConfig{};
+if (!inConfig.set(in, "lensParams"))
 {
-    rapidpixel::FovPoint pt;
-    pt.hwZoomPos = 100 * i;
-    pt.xFovDeg = 10.0f + static_cast<float>(i);
-    pt.yFovDeg = 5.0f + static_cast<float>(i);
-    in.fovPoints.push_back(pt);
+    std::cerr << "Can't copy params to the config reader" << std::endl;
+    return false;
 }
-
-// Write params to file.
-rapidpixel::ConfigReader inConfig;
-if (!inConfig.set(in, "lensParams") ||
-    !inConfig.writeToFile("TestLensParams.json"))
+if (!inConfig.writeToFile("TestLensParams.json"))
 {
-    std::cout << "Can't write config file" << std::endl;
+    std::cerr << "Can't write params to the file" << std::endl;
     return false;
 }
 
-// Read params from file.
-rapidpixel::ConfigReader outConfig;
-rapidpixel::LensParams out;
-if (!outConfig.readFromFile("TestLensParams.json") ||
-    !outConfig.get(out, "lensParams"))
+// Read params from the file.
+rapidpixel::ConfigReader outConfig{};
+rapidpixel::LensParams out{};
+if (!outConfig.readFromFile("TestLensParams.json"))
 {
-    std::cout << "Can't read params from file" << std::endl;
+    std::cerr << "Can't read the file" << std::endl;
     return false;
 }
+if (!outConfig.get(out, "lensParams"))
+{
+    std::cerr << "Can't read params from the document" << std::endl;
+    return false;
+}
+std::cout << "Points: " << out.fovPoints.size() << std::endl;
 ```
 
-**TestLensParams.json** will look like:
+Console output:
+
+```bash
+Points: 2
+```
+
+The file **TestLensParams.json** of the example:
 
 ```json
 {
@@ -1596,33 +1376,20 @@ if (!outConfig.readFromFile("TestLensParams.json") ||
         "fovPoints": [
             {
                 "hwZoomPos": 0,
-                "xFovDeg": 10.0,
-                "yFovDeg": 5.0
+                "xFovDeg": 40.0,
+                "yFovDeg": 40.0
             },
             {
-                "hwZoomPos": 100,
-                "xFovDeg": 11.0,
-                "yFovDeg": 6.0
-            },
-            {
-                "hwZoomPos": 200,
-                "xFovDeg": 12.0,
-                "yFovDeg": 7.0
-            },
-            {
-                "hwZoomPos": 300,
-                "xFovDeg": 13.0,
-                "yFovDeg": 8.0
-            },
-            {
-                "hwZoomPos": 400,
-                "xFovDeg": 14.0,
-                "yFovDeg": 9.0
+                "hwZoomPos": 50000,
+                "xFovDeg": 2.0,
+                "yFovDeg": 2.0
             }
         ]
     }
 }
 ```
+
+All fields of the **JSON_READABLE** macro are required. The **get(...)** method of **ConfigReader** returns FALSE and does not change the params object if the section is not in the document, if a field is not in the section or if a value can't be converted to the type of the field. A field of the section which the class does not have is ignored. The values are not checked against any range: the lens controller checks them before use. The fields which show the state of the lens are not in the file: **zoomPos**, **zoomHwPos**, **focusPos**, **focusHwPos**, **irisPos**, **irisHwPos**, **zoomSpeed**, **zoomHwSpeed**, **focusSpeed**, **focusHwSpeed**, **irisSpeed**, **irisHwSpeed**, **focusFactor**, **isConnected**, **afIsActive**, **xFovDeg**, **yFovDeg**, **temperature** and **isOpen**.
 
 
 
@@ -1632,7 +1399,7 @@ if (!outConfig.readFromFile("TestLensParams.json") ||
 
 ## Build stand alone
 
-The repository doesn't contain sub-repositories. The libraries **Lens** depends on (**Frame** and **ConfigReader**) must be placed in the same folder as **Lens**: copy their folders, for example from the folder **modules** of the RapidPixel SDK. The folder structure must be:
+The repository has no sub-repositories. The libraries which **Lens** depends on (**Frame** and **ConfigReader**) are placed in the same folder as **Lens**: copy their folders, for example from the folder **modules** of the RapidPixel SDK. The structure of the folder:
 
 ```bash
 <work folder>
@@ -1641,37 +1408,38 @@ The repository doesn't contain sub-repositories. The libraries **Lens** depends 
     ConfigReader
 ```
 
-Typical commands to build the library, the test application and the example:
+The commands to build the library, the test application and the example:
 
 ```bash
 cd Lens
 mkdir build
 cd build
 cmake ..
-make
+cmake --build . --config Release
 ```
 
-On Windows use `cmake --build . --config Release` instead of `make`. If **Lens** is the top-level CMake project, the main CMakeLists.txt file adds the folders ../Frame and ../ConfigReader (in this order) before the library itself. If a folder doesn't exist CMake stops with an error.
+The applications **LensDataStructuresTest** and **LensExample** are in the folder **bin** of the build folder (in the folder **bin/Release** with the Visual Studio generator). When **Lens** is the top-level CMake project, its main **CMakeLists.txt** file adds the folders **../Frame** and **../ConfigReader** before the library. If a folder does not exist, CMake stops with an error.
 
 
 
 ## CMake options
 
-**Table 5** - CMake options of the repository. In the options below ${PARENT} is the prefix defined by the top-level project (empty if **Lens** is the top-level project).
+**Table 7** - CMake options of the repository. **${PARENT}** is the prefix which the top-level project sets (empty if **Lens** is the top-level project).
 
 | Option                              | Default                                           | Description                                                  |
 | ----------------------------------- | ------------------------------------------------- | ------------------------------------------------------------ |
 | ${PARENT}_LENS                      | ON                                                | Build the library.                                           |
 | ${PARENT}_LENS_TEST                 | ON (stand alone), OFF (included in other project) | Build the test application.                                  |
-| ${PARENT}_LENS_EXAMPLE              | ON (stand alone), OFF (included in other project) | Build the example of custom lens controller.                 |
-| ${PARENT}_SUBMODULE_CACHE_OVERWRITE | ON                                                | Forced rewriting of the options above in the CMake cache. The top-level project sets it to OFF when it includes **Lens** as a sub-repository. |
+| ${PARENT}_LENS_EXAMPLE              | ON (stand alone), OFF (included in other project) | Build the example.                                           |
+| ${PARENT}_LENS_FUZZ                 | OFF                                               | Build the fuzz targets of the **LensParams::decode(...)** and **Lens::decodeCommand(...)** methods. With another compiler than Clang on Linux CMake stops with an error. The option is set on the command line. |
+| ${PARENT}_SUBMODULE_CACHE_OVERWRITE | ON                                                | Forced rewriting of the options above, except the option of the fuzz targets, in the CMake cache. The top-level project sets it to OFF when it includes **Lens**. |
 | CMAKE_BUILD_TYPE                    | Release (if not specified)                        | Build type.                                                  |
 
 
 
 ## Connect to your project
 
-If you want to connect **Lens** library to your CMake project as source code you can make follow. For example, if your repository has structure:
+The library is connected to a CMake project as source code. For example, your repository has the structure:
 
 ```bash
 CMakeLists.txt
@@ -1681,7 +1449,7 @@ src
     yourLib.cpp
 ```
 
-Create folder **3rdparty** in your repository and copy the folders of the libraries **Frame**, **ConfigReader** and **Lens** there (for example from the folder **modules** of the RapidPixel SDK). Structure of your repository with the libraries:
+Create the folder **3rdparty** in your repository and copy the folders of the libraries **Frame**, **ConfigReader** and **Lens** there (for example from the folder **modules** of the RapidPixel SDK). The structure of your repository with the libraries:
 
 ```bash
 CMakeLists.txt
@@ -1695,7 +1463,7 @@ src
     Lens
 ```
 
-When **Lens** is included in another project it doesn't add the libraries it depends on: your project must add **Frame** and **ConfigReader** by itself. If they are not added the compiler stops with the error `Frame.h: No such file or directory`. Create CMakeLists.txt file in **3rdparty** folder. CMakeLists.txt should contain:
+When **Lens** is included in another project it does not add the libraries it depends on: your project adds **Frame** and **ConfigReader** by itself. If a library is not added, the build stops with the message of the compiler that the file **Frame.h** or **ConfigReader.h** is not found. Create the file **CMakeLists.txt** in the folder **3rdparty**:
 
 ```cmake
 cmake_minimum_required(VERSION 3.13)
@@ -1723,6 +1491,7 @@ SET(${PARENT}_SUBMODULE_FRAME                           ON  CACHE BOOL "" FORCE)
 if (${PARENT}_SUBMODULE_FRAME)
     SET(${PARENT}_FRAME                                 ON  CACHE BOOL "" FORCE)
     SET(${PARENT}_FRAME_TEST                            OFF CACHE BOOL "" FORCE)
+    SET(${PARENT}_FRAME_EXAMPLE                         OFF CACHE BOOL "" FORCE)
 endif()
 
 SET(${PARENT}_SUBMODULE_CONFIG_READER                   ON  CACHE BOOL "" FORCE)
@@ -1756,7 +1525,7 @@ if (${PARENT}_SUBMODULE_LENS)
 endif()
 ```
 
-File **3rdparty/CMakeLists.txt** adds folders **Frame**, **ConfigReader** and **Lens** (in this order: **Lens** is added after the libraries it depends on) to your project and excludes test applications and examples from compiling (by default test application and example excluded from compiling if **Lens** included as sub-repository). Structure of your repository will be:
+The file **3rdparty/CMakeLists.txt** adds the folders **Frame**, **ConfigReader** and **Lens** to your project (in this order: **Lens** is added after the libraries it depends on) and switches the test application and the example off. The structure of your repository:
 
 ```bash
 CMakeLists.txt
@@ -1771,99 +1540,289 @@ src
     Lens
 ```
 
-Next you need include folder 3rdparty in main **CMakeLists.txt** file of your repository. Add string at the end of your main **CMakeLists.txt**:
+Add the folder **3rdparty** at the end of the main **CMakeLists.txt** file of your repository:
 
 ```cmake
 add_subdirectory(3rdparty)
 ```
 
-Next you have to include Lens library in your **src/CMakeLists.txt** file:
+Link the library in the file **src/CMakeLists.txt** of your repository:
 
 ```cmake
 target_link_libraries(${PROJECT_NAME} Lens)
 ```
 
-Done!
-
 
 
 # Portability
 
-Encoded data (**LensParams::encode(...)**, **Lens::encodeCommand(...)** and **Lens::encodeSetParamCommand(...)** methods) stores int and float values as raw 4 bytes in the byte order of the host. The library checks at compile time that int and float have 4 bytes. Data must be exchanged between hosts with the same byte order. The library was built and tested only on little-endian CPUs (x86-64 and AArch64).
-
-The library doesn't use SIMD instructions or CPU specific code. The library, the example and the test application were built without warnings and the test application was run with MSVC 2022 (x86-64), GCC 12 and 13 (x86-64), Clang 15 and 18 (x86-64) and with GCC 13, Clang 15 and Clang 18 cross compilers for AArch64 (the test application was run under emulation).
+The encoded commands and the encoded params have the same bytes on every computer: they do not depend on the byte order of the processor. The library has no code for particular instruction sets.
 
 
 
 # How to make custom implementation
 
-The **Lens** class provides only an interface, data structures, and methods for encoding and decoding commands and params. To create your own implementation of the lens controller, you must include the Lens repository in your project (see [Build and connect to your project](#build-and-connect-to-your-project) section). The catalogue **example** (see [Library files](#library-files) section) includes an example of the design of the custom lens controller. You must implement all the methods of the Lens interface class. The methods **setParam(...)**, **getParam(...)**, **getParams(...)**, **executeCommand(...)** and **decodeAndExecuteCommand(...)** must be thread-safe: the example protects the parameters with a mutex. The example checks the values which come from outside (see the description of **initLens(...)** and **setParam(...)** methods in **CustomLens.h**) and doesn't control any lens hardware. Custom lens class declaration:
+A lens controller is a class which inherits the **Lens** class. It defines all virtual methods of the interface. The folder **example** has a lens controller without lens hardware: it keeps the parameters, checks the values which come from outside and shows where the code for the lens hardware is placed. The rules for a lens controller:
+
+1. The methods can be called from several threads at the same time. The example protects its parameters with a mutex.
+2. The values of **setParam(...)**, **initLens(...)**, **executeCommand(...)** and **decodeAndExecuteCommand(...)** come from outside: the lens controller checks them and returns FALSE for a value which is not valid. The value of a parameter can be NaN or infinity.
+3. The **decodeAndExecuteCommand(...)** method uses the static method [decodeCommand(...)](#decodecommand-method) and calls **executeCommand(...)** or **setParam(...)**.
+4. The **getParams(...)** method returns the values which **getParam(...)** returns.
+5. A command, a parameter or a video frame which the lens controller does not support changes nothing.
+
+Declaration of the class of the example (file **example/CustomLens.h**):
 
 ```cpp
 class CustomLens : public Lens
 {
 public:
 
-    /// Class constructor.
-    CustomLens();
+    /// Constructor.
+    CustomLens() = default;
 
-    /// Class destructor.
-    ~CustomLens() override;
+    /// Destructor.
+    ~CustomLens() override = default;
 
-    /// Copy constructor is deleted: the class owns a mutex.
+    /// The copy constructor is deleted: the object owns a mutex.
     CustomLens(const CustomLens&) = delete;
 
-    /// Move constructor is deleted: the class owns a mutex.
+    /// The move constructor is deleted: the object owns a mutex.
     CustomLens(CustomLens&&) = delete;
 
-    /// Copy assignment operator is deleted: the class owns a mutex.
-    CustomLens& operator= (const CustomLens&) = delete;
+    /// The copy assignment operator is deleted: the object owns a mutex.
+    CustomLens& operator=(const CustomLens&) = delete;
 
-    /// Move assignment operator is deleted: the class owns a mutex.
-    CustomLens& operator= (CustomLens&&) = delete;
+    /// The move assignment operator is deleted: the object owns a mutex.
+    CustomLens& operator=(CustomLens&&) = delete;
 
-    /// Get lens class version.
-    static std::string getVersion();
+    /// Get the version of the lens controller.
+    [[nodiscard]] static std::string getVersion();
 
-    /// Open lens controller.
-    bool openLens(std::string initString) override;
+    /// Open the lens controller.
+    [[nodiscard]] bool openLens(std::string initString) override;
 
-    /// Init lens controller by structure.
-    bool initLens(LensParams& params) override;
+    /// Open the lens controller with a set of params.
+    [[nodiscard]] bool initLens(LensParams& params) override;
 
-    /// Close connection.
+    /// Close the lens controller.
     void closeLens() override;
 
-    /// Get lens open status.
-    bool isLensOpen() override;
+    /// Get the open status of the lens controller.
+    [[nodiscard]] bool isLensOpen() override;
 
-    /// Get lens connection status.
-    bool isLensConnected() override;
+    /// Get the connection status.
+    [[nodiscard]] bool isLensConnected() override;
 
-    /// Set the lens controller param.
-    bool setParam(LensParam id, float value) override;
+    /// Set the value of a param.
+    [[nodiscard]] bool setParam(LensParam id, float value) override;
 
-    /// Get the lens controller param.
-    float getParam(LensParam id) override;
+    /// Get the value of a param.
+    [[nodiscard]] float getParam(LensParam id) override;
 
-    /// Get the lens controller params.
+    /// Get all params.
     void getParams(LensParams& params) override;
 
-    /// Execute command.
-    bool executeCommand(LensCommand id, float arg = 0) override;
+    /// Execute a command.
+    [[nodiscard]] bool executeCommand(
+            LensCommand id, float arg = 0.0f) override;
 
-    /// Add video frame for auto focus purposes.
-    void addVideoFrame(rapidpixel::Frame& frame) override;
+    /// Add a video frame for the autofocus.
+    void addVideoFrame(Frame& frame) override;
 
-    /// Decode and execute command.
-    bool decodeAndExecuteCommand(uint8_t* data, int size) override;
-
-private:
-
-    /// Lens parameters structure (Default params). Protected by
-    /// m_paramsMutex.
-    LensParams m_params;
-    /// Mutex to protect m_params.
-    std::mutex m_paramsMutex;
+    /// Decode a command and execute it.
+    [[nodiscard]] bool decodeAndExecuteCommand(
+            uint8_t* data, int32_t size) override;
 };
+```
+
+
+
+# Example
+
+The example opens the lens controller **CustomLens** and controls it with the methods of the **Lens** class: it sets a parameter and executes a command, and then it does the same with encoded data as a program on another computer does. The file **example/main.cpp**:
+
+```cpp
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <iostream>
+#include <memory>
+#include "CustomLens.h"
+#include "Lens.h"
+
+
+
+namespace
+{
+/// Size of an encoded command, bytes.
+constexpr size_t COMMAND_SIZE{11U};
+/// Size of the buffer for the encoded params, bytes.
+constexpr size_t BUFFER_SIZE{256U};
+/// Zoom speed in the example, percent.
+constexpr float ZOOM_SPEED{75.0f};
+/// Value outside of the valid range of the zoom speed.
+constexpr float NOT_VALID_SPEED{101.0f};
+/// Zoom position in the example.
+constexpr float ZOOM_POS{30000.0f};
+/// Focus position in the example.
+constexpr float FOCUS_POS{1000.0f};
+
+
+
+/// Control the lens in the same program. Returns true if all calls succeeded.
+[[nodiscard]] bool controlLens(rapidpixel::Lens& lens)
+{
+    // Set a param. Every call that can fail is checked.
+    using rapidpixel::LensParam;
+    if (!lens.setParam(LensParam::ZOOM_SPEED, ZOOM_SPEED))
+    {
+        std::cerr << "Can't set zoom speed" << std::endl;
+        return false;
+    }
+
+    // A value outside of the valid range is rejected.
+    if (lens.setParam(LensParam::ZOOM_SPEED, NOT_VALID_SPEED))
+    {
+        std::cerr << "Not valid value was accepted" << std::endl;
+        return false;
+    }
+    std::cout << "Zoom speed: " << lens.getParam(LensParam::ZOOM_SPEED)
+              << std::endl;
+
+    // Execute a command with an argument.
+    using rapidpixel::LensCommand;
+    if (!lens.executeCommand(LensCommand::ZOOM_TO_POS, ZOOM_POS))
+    {
+        std::cerr << "Can't move zoom" << std::endl;
+        return false;
+    }
+    std::cout << "Zoom position: " << lens.getParam(LensParam::ZOOM_POS)
+              << std::endl;
+
+    return true;
+}
+
+
+
+/// Control the lens from another computer: a command and the params are sent
+/// as data. Returns true if all calls succeeded.
+[[nodiscard]] bool controlRemoteLens(rapidpixel::Lens& lens)
+{
+    // The control program encodes a command.
+    std::array<uint8_t, COMMAND_SIZE> command{};
+    int32_t commandSize{0};
+    rapidpixel::Lens::encodeCommand(
+            command.data(), commandSize,
+            rapidpixel::LensCommand::FOCUS_TO_POS, FOCUS_POS);
+
+    // The program with the lens controller decodes and executes it.
+    if (!lens.decodeAndExecuteCommand(command.data(), commandSize))
+    {
+        std::cerr << "Can't execute command" << std::endl;
+        return false;
+    }
+
+    // It sends the params back. Only the selected fields are encoded: here
+    // all fields except the field of view.
+    rapidpixel::LensParams params{};
+    lens.getParams(params);
+    rapidpixel::LensParamsMask mask{};
+    mask.xFovDeg = false;
+    mask.yFovDeg = false;
+    std::array<uint8_t, BUFFER_SIZE> buffer{};
+    int32_t size{0};
+    if (!params.encode(buffer.data(), static_cast<int32_t>(buffer.size()),
+                       size, &mask))
+    {
+        std::cerr << "Can't encode params" << std::endl;
+        return false;
+    }
+    std::cout << "Encoded params size: " << size << " bytes" << std::endl;
+
+    // The control program decodes the params.
+    rapidpixel::LensParams receivedParams{};
+    if (!receivedParams.decode(buffer.data(), size))
+    {
+        std::cerr << "Can't decode params" << std::endl;
+        return false;
+    }
+    std::cout << "Focus position: " << receivedParams.focusPos << std::endl;
+
+    return true;
+}
+
+
+
+/// Run the example. Returns true if all calls of the library succeeded.
+[[nodiscard]] bool runExample()
+{
+    std::cout << "Lens v" << rapidpixel::Lens::getVersion() << std::endl;
+    std::cout << "CustomLens v" << rapidpixel::CustomLens::getVersion()
+              << std::endl;
+
+    // A program uses every lens controller through the interface class: only
+    // this line depends on the lens.
+    const std::unique_ptr<rapidpixel::Lens> lens{
+        std::make_unique<rapidpixel::CustomLens>()};
+    if (!lens->openLens("/dev/ttyUSB0;9600;100"))
+    {
+        std::cerr << "Can't open lens controller" << std::endl;
+        return false;
+    }
+
+    bool result{controlLens(*lens)};
+    if (result)
+    {
+        result = controlRemoteLens(*lens);
+    }
+    lens->closeLens();
+
+    return result;
+}
+
+
+
+/// Run the application and report an exception. Returns true if the example
+/// finished without an error.
+[[nodiscard]] bool run()
+{
+    bool result{false};
+    try
+    {
+        result = runExample();
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << "Exception: " << error.what() << std::endl;
+    }
+    return result;
+}
+}
+
+
+
+int main()
+{
+    // No exception leaves main(): an error is reported by the exit code.
+    try
+    {
+        return run() ? 0 : 1;
+    }
+    catch (...)
+    {
+        return 1;
+    }
+}
+```
+
+Console output:
+
+```bash
+Lens v4.4.6
+CustomLens v1.0.1
+Zoom speed: 75
+Zoom position: 30000
+Encoded params size: 193 bytes
+Focus position: 1000
 ```
