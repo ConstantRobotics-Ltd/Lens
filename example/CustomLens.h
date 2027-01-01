@@ -57,6 +57,8 @@ public:
     /**
      * @brief Get the version of the lens controller.
      * @return String of the version: "Major.Minor.Patch".
+     * @note Deviation PERMIT-08: every library returns its own version with a
+     * method of this name, so the method hides the method of the interface.
      */
     [[nodiscard]] static std::string getVersion();
 
