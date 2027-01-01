@@ -1001,9 +1001,12 @@ protected:
 
 // Compatibility: all names of namespace rapidpixel are also available in
 // namespace cr::lens.
-namespace cr::lens
+namespace cr
+{
+namespace lens
 {
 using namespace ::rapidpixel;
+}
 }
 
 #endif
