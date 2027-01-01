@@ -46,10 +46,11 @@ constexpr uint32_t PARAMS_DATA_TYPE{0x02U};
 constexpr uint32_t COMMAND_DATA_TYPE{0x00U};
 /// Data type byte of an encoded command which sets a param.
 constexpr uint32_t SET_PARAM_DATA_TYPE{0x01U};
-/// Major version byte of the encoded data.
-constexpr uint32_t MAJOR_VERSION{LENS_MAJOR_VERSION};
+/// Major version byte of the encoded data. It is a number and not the version
+/// of the library: a change of the format must fail the tests.
+constexpr uint32_t MAJOR_VERSION{4U};
 /// Minor version byte of the encoded data.
-constexpr uint32_t MINOR_VERSION{LENS_MINOR_VERSION};
+constexpr uint32_t MINOR_VERSION{4U};
 /// Position of the ID in an encoded command.
 constexpr size_t ID_POS{3U};
 /// Size of an encoded command, bytes.

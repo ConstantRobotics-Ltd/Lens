@@ -423,7 +423,7 @@ public:
      *
      * The fields initString and fovPoints are not encoded. The encoded data
      * has a fixed layout: 1 byte of the data type (0x02), 2 bytes of the major
-     * and the minor version of the library, 7 bytes of the mask of the fields
+     * and the minor version of the format, 7 bytes of the mask of the fields
      * and the fields selected by the mask in the order of LensParamsMask. The
      * first field is the most significant bit of the first byte of the mask,
      * and the last 6 bits of the mask are 0. An integer field and a float
@@ -897,7 +897,7 @@ public:
      * @brief Encode a command which sets a param.
      *
      * The encoded command has 11 bytes: 1 byte of the data type (0x01), 2
-     * bytes of the major and the minor version of the library, 4 bytes of the
+     * bytes of the major and the minor version of the format, 4 bytes of the
      * ID and 4 bytes of the value (the IEEE 754 single precision value). The
      * least significant byte of the ID and of the value is the first. The ID
      * and the value are not checked.

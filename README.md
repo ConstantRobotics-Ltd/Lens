@@ -401,8 +401,8 @@ static void encodeSetParamCommand(
 | Position | Size, bytes | Value                                                        |
 | -------- | ----------- | ------------------------------------------------------------ |
 | 0        | 1           | Type of the command: **0x00** - a command ([encodeCommand(...)](#encodecommand-method) method), **0x01** - a command which sets a parameter. |
-| 1        | 1           | Major version of the library.                                |
-| 2        | 1           | Minor version of the library.                                |
+| 1        | 1           | Major version of the format: 4. The version of the format is not the version of the library. |
+| 2        | 1           | Minor version of the format: 4.                              |
 | 3        | 4           | ID: the value of [LensCommand](#lenscommand-enum) enum or of [LensParam](#lensparam-enum) enum. |
 | 7        | 4           | Argument of the command or value of the parameter: IEEE 754 single precision value. |
 
@@ -464,7 +464,7 @@ Size of the command: 11 bytes
 
 ## decodeCommand method
 
-The **decodeCommand(...)** method decodes a command which the [encodeCommand(...)](#encodecommand-method) or [encodeSetParamCommand(...)](#encodesetparamcommand-method) method encoded. The data is not trusted: the method checks the size, the type, the version and the ID before it sets the output parameters. It accepts only data whose version bytes are the major and the minor version of the library which decodes it. The value is not checked: the lens controller checks it before use. The method is static: it is called without an object of the class, from any thread. Method declaration:
+The **decodeCommand(...)** method decodes a command which the [encodeCommand(...)](#encodecommand-method) or [encodeSetParamCommand(...)](#encodesetparamcommand-method) method encoded. The data is not trusted: the method checks the size, the type, the version and the ID before it sets the output parameters. It accepts only data with the version of the format of **Table 2**. The library versions 4.4.x write the same version of the format. The value is not checked: the lens controller checks it before use. The method is static: it is called without an object of the class, from any thread. Method declaration:
 
 ```cpp
 [[nodiscard]] static int32_t decodeCommand(
@@ -1168,8 +1168,8 @@ The **encode(...)** method serializes the params into a buffer, for example to s
 | Bytes   | Content                                                      |
 | ------- | ------------------------------------------------------------ |
 | 1       | Data type: **0x02**.                                         |
-| 1       | Major version of the library.                                |
-| 1       | Minor version of the library.                                |
+| 1       | Major version of the format: 4. The version of the format is not the version of the library. |
+| 1       | Minor version of the format: 4.                              |
 | 7       | Mask of the fields in the order of the [LensParamsMask](#lensparamsmask-struct) structure: bit **0x80** of the first byte - **zoomPos**, bit **0x40** of the first byte - **zoomHwPos** and so on to bit **0x40** of the last byte - **custom3**. The other 6 bits of the last byte are 0. |
 | 0 - 191 | Fields whose bit of the mask is 1, in the order of the [LensParamsMask](#lensparamsmask-struct) structure, without gaps. An **int32_t** field: 4 bytes, two's complement value, the least significant byte first. A **float** field: 4 bytes, IEEE 754 single precision value, the least significant byte first. A **bool** field: 1 byte, 0 (false) or 1 (true). |
 
@@ -1235,7 +1235,7 @@ Encoded data size: 193 bytes
 
 ## Deserialize params
 
-The **decode(...)** method deserializes params which the **encode(...)** method encoded, for example after they are received from a communication channel. The data is not trusted: the method checks the data type, the version, the mask and the size of the data before it reads a field, and it never reads outside of the given size. The method accepts only data whose version bytes are the major and the minor version of the library which decodes it. A field which is not in the data is set to 0 (false for a **bool** field), and the fields **initString** and **fovPoints** are empty after the call. Any byte of a **bool** field which is not 0 is read as true. Bytes after the last field are ignored. The values are not checked against any range: the lens controller checks them before use. Method declaration:
+The **decode(...)** method deserializes params which the **encode(...)** method encoded, for example after they are received from a communication channel. The data is not trusted: the method checks the data type, the version, the mask and the size of the data before it reads a field, and it never reads outside of the given size. The method accepts only data with the version of the format of **Table 6**. The library versions 4.4.x write the same version of the format. A field which is not in the data is set to 0 (false for a **bool** field), and the fields **initString** and **fovPoints** are empty after the call. Any byte of a **bool** field which is not 0 is read as true. Bytes after the last field are ignored. The values are not checked against any range: the lens controller checks them before use. Method declaration:
 
 ```cpp
 [[nodiscard]] bool decode(uint8_t* data, int32_t dataSize);

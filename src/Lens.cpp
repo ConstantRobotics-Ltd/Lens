@@ -30,16 +30,12 @@ constexpr uint32_t COMMAND_DATA_TYPE{0x00U};
 constexpr uint32_t SET_PARAM_DATA_TYPE{0x01U};
 /// Data type byte of the encoded params.
 constexpr uint32_t PARAMS_DATA_TYPE{0x02U};
-/// Major version of the library in the encoded data. A negative version does
-/// not compile: the braces reject a constant which does not fit.
-constexpr uint32_t DATA_MAJOR_VERSION{LENS_MAJOR_VERSION};
-/// Minor version of the library in the encoded data.
-constexpr uint32_t DATA_MINOR_VERSION{LENS_MINOR_VERSION};
-// The version of the library is stored in the encoded data as two bytes.
-static_assert(DATA_MAJOR_VERSION <= BYTE_MASK,
-              "major version must fit in one byte");
-static_assert(DATA_MINOR_VERSION <= BYTE_MASK,
-              "minor version must fit in one byte");
+/// Major version of the format of the encoded data. The version of the format
+/// is not the version of the library: it is increased only if the bytes of the
+/// encoded data change, because the decoder accepts no other version.
+constexpr uint32_t DATA_MAJOR_VERSION{4U};
+/// Minor version of the format of the encoded data.
+constexpr uint32_t DATA_MINOR_VERSION{4U};
 
 /// Position of the data type byte in the encoded data.
 constexpr size_t TYPE_POS{0U};
@@ -174,9 +170,9 @@ template <class To, class From>
 
 
 
-/// Check if the encoded data has the version of this library. The 3 bytes of
+/// Check if the encoded data has the version of the format. The 3 bytes of
 /// the data type and of the version must be inside the data.
-[[nodiscard]] bool hasLibraryVersion(const uint8_t* data) noexcept
+[[nodiscard]] bool hasFormatVersion(const uint8_t* data) noexcept
 {
     return (loadByte(data, MAJOR_POS) == DATA_MAJOR_VERSION) &&
            (loadByte(data, MINOR_POS) == DATA_MINOR_VERSION);
@@ -561,7 +557,7 @@ bool rapidpixel::LensParams::decode(uint8_t* data, int32_t dataSize)
 
     // Check the data type and the version.
     if ((loadByte(data, TYPE_POS) != PARAMS_DATA_TYPE) ||
-        (!hasLibraryVersion(data)))
+        (!hasFormatVersion(data)))
     {
         return false;
     }
@@ -645,7 +641,7 @@ int32_t rapidpixel::Lens::decodeCommand(
 {
     // Check the pointer, the size (it is fixed) and the version.
     if ((data == nullptr) || (size != static_cast<int32_t>(COMMAND_SIZE)) ||
-        (!hasLibraryVersion(data)))
+        (!hasFormatVersion(data)))
     {
         return ERROR_RESULT;
     }
