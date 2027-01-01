@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.13)
 ## LIBRARY-PROJECT
 ## name and version
 ###############################################################################
-project(Lens VERSION 4.4.6 LANGUAGES CXX)
+project(Lens VERSION 4.5.0 LANGUAGES CXX)
 
 
 
