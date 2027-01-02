@@ -415,7 +415,10 @@ constexpr float FOCUS_SPEED{75.0f};
 std::array<uint8_t, COMMAND_SIZE> data{};
 int32_t size{0};
 rapidpixel::Lens::encodeSetParamCommand(
-        data.data(), size, rapidpixel::LensParam::FOCUS_SPEED, FOCUS_SPEED);
+        data.data(),
+        size,
+        rapidpixel::LensParam::FOCUS_SPEED,
+        FOCUS_SPEED);
 std::cout << "Size of the command: " << size << " bytes" << std::endl;
 ```
 
@@ -451,7 +454,10 @@ constexpr float ZOOM_POS{1000.0f};
 std::array<uint8_t, COMMAND_SIZE> data{};
 int32_t size{0};
 rapidpixel::Lens::encodeCommand(
-        data.data(), size, rapidpixel::LensCommand::ZOOM_TO_POS, ZOOM_POS);
+        data.data(),
+        size,
+        rapidpixel::LensCommand::ZOOM_TO_POS,
+        ZOOM_POS);
 std::cout << "Size of the command: " << size << " bytes" << std::endl;
 ```
 
@@ -492,14 +498,21 @@ constexpr float ZOOM_POS{1000.0f};
 std::array<uint8_t, COMMAND_SIZE> data{};
 int32_t size{0};
 rapidpixel::Lens::encodeCommand(
-        data.data(), size, rapidpixel::LensCommand::ZOOM_TO_POS, ZOOM_POS);
+        data.data(),
+        size,
+        rapidpixel::LensCommand::ZOOM_TO_POS,
+        ZOOM_POS);
 
 // Decode the command.
 rapidpixel::LensParam paramId{rapidpixel::LensParam::ZOOM_POS};
 rapidpixel::LensCommand commandId{rapidpixel::LensCommand::ZOOM_TELE};
 float value{0.0f};
 const int32_t result{rapidpixel::Lens::decodeCommand(
-        data.data(), size, paramId, commandId, value)};
+        data.data(),
+        size,
+        paramId,
+        commandId,
+        value)};
 if ((result == 0) && (commandId == rapidpixel::LensCommand::ZOOM_TO_POS))
 {
     std::cout << "Move zoom to position " << value << std::endl;
@@ -952,10 +965,12 @@ public:
     /// Default value of a speed: percent for zoomSpeed, focusSpeed and
     /// irisSpeed, a value of the lens hardware for the other speeds.
     static constexpr int32_t DEFAULT_SPEED{50};
+
     /// Default hardware limit of the positions tele, far and open.
     static constexpr int32_t DEFAULT_HW_LIMIT{65535};
     /// Default width and height of the automatic autofocus ROI, pixels.
     static constexpr int32_t DEFAULT_AF_ROI_SIZE{150};
+
     /// Default border of the video frame for the automatic autofocus ROI,
     /// pixels.
     static constexpr int32_t DEFAULT_AF_ROI_BORDER{100};
@@ -1030,12 +1045,15 @@ public:
     bool afIsActive{false};
     /// Iris mode.
     int32_t irisMode{0};
+
     /// ROI width (pixels) for autofocus algorithm when lens controller detects
     /// ROI position automatically.
     int32_t autoAfRoiWidth{DEFAULT_AF_ROI_SIZE};
+
     /// ROI height (pixels) for autofocus algorithm when lens controller detects
     /// ROI position automatically.
     int32_t autoAfRoiHeight{DEFAULT_AF_ROI_SIZE};
+
     /// Video frame border size (along vertical and horizontal axes).
     int32_t autoAfRoiBorder{DEFAULT_AF_ROI_BORDER};
     /// AF ROI mode (write/read).
@@ -1079,8 +1097,9 @@ public:
                   logMode, type, custom1, custom2, custom3, fovPoints)
 
     /// Encode (serialize) params.
-    [[nodiscard]] bool encode(uint8_t* data, int32_t bufferSize, int32_t& size,
-                              LensParamsMask* mask = nullptr) const;
+    [[nodiscard]] bool encode(
+            uint8_t* data, int32_t bufferSize, int32_t& size,
+            LensParamsMask* mask = nullptr) const;
 
     /// Decode (deserialize) params encoded by encode(...) method.
     [[nodiscard]] bool decode(uint8_t* data, int32_t dataSize);
@@ -1151,8 +1170,9 @@ public:
 The **encode(...)** method serializes the params into a buffer, for example to send them over a communication channel. The mask excludes fields from the data. The fields **initString** and **fovPoints** are never encoded. The method does not change the object. Method declaration:
 
 ```cpp
-[[nodiscard]] bool encode(uint8_t* data, int32_t bufferSize, int32_t& size,
-                          LensParamsMask* mask = nullptr) const;
+[[nodiscard]] bool encode(
+        uint8_t* data, int32_t bufferSize, int32_t& size,
+        LensParamsMask* mask = nullptr) const;
 ```
 
 | Parameter  | Description                                                  |
@@ -1714,8 +1734,10 @@ constexpr float FOCUS_POS{1000.0f};
     std::array<uint8_t, COMMAND_SIZE> command{};
     int32_t commandSize{0};
     rapidpixel::Lens::encodeCommand(
-            command.data(), commandSize,
-            rapidpixel::LensCommand::FOCUS_TO_POS, FOCUS_POS);
+            command.data(),
+            commandSize,
+            rapidpixel::LensCommand::FOCUS_TO_POS,
+            FOCUS_POS);
 
     // The program with the lens controller decodes and executes it.
     if (!lens.decodeAndExecuteCommand(command.data(), commandSize))

@@ -111,6 +111,12 @@ constexpr int32_t COMMAND_RESULT{0};
 constexpr int32_t SET_PARAM_RESULT{1};
 /// Result of decodeCommand(...): the data is not valid.
 constexpr int32_t ERROR_RESULT{-1};
+/// True if a type has the fields of the params: it is the structure of the
+/// params or the structure of the mask.
+template <class Type>
+constexpr bool HAS_FIELDS{
+    std::is_same_v<const Type, const rapidpixel::LensParams> ||
+    std::is_same_v<const Type, const rapidpixel::LensParamsMask>};
 
 
 
@@ -228,8 +234,8 @@ void storeType(uint8_t* data, uint32_t dataType) noexcept
 
 
 /// Store a command. The buffer must hold COMMAND_SIZE bytes.
-void storeCommand(uint8_t* data, uint32_t dataType, int32_t id,
-                  float value) noexcept
+void storeCommand(
+        uint8_t* data, uint32_t dataType, int32_t id, float value) noexcept
 {
     storeType(data, dataType);
     storeValue(data, ID_POS, bitCast<uint32_t>(id));
@@ -263,6 +269,7 @@ void storeCommand(uint8_t* data, uint32_t dataType, int32_t id,
 template <class Fields, class Visitor>
 void visitFields(Fields& fields, Visitor& visitor)
 {
+    static_assert(HAS_FIELDS<Fields>, "type must be the params or the mask");
     visitor.visit(fields.zoomPos);
     visitor.visit(fields.zoomHwPos);
     visitor.visit(fields.focusPos);

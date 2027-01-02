@@ -84,7 +84,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
     rapidpixel::LensParams params{};
     params.initString = INITIAL_INIT_STRING;
-    params.fovPoints.resize(1U);
+    params.fovPoints.resize(size_t{1U});
     params.zoomPos = INITIAL_ZOOM_POS;
     params.isConnected = true;
     params.custom3 = INITIAL_CUSTOM;

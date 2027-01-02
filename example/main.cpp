@@ -69,8 +69,10 @@ constexpr float FOCUS_POS{1000.0f};
     std::array<uint8_t, COMMAND_SIZE> command{};
     int32_t commandSize{0};
     rapidpixel::Lens::encodeCommand(
-            command.data(), commandSize,
-            rapidpixel::LensCommand::FOCUS_TO_POS, FOCUS_POS);
+            command.data(),
+            commandSize,
+            rapidpixel::LensCommand::FOCUS_TO_POS,
+            FOCUS_POS);
 
     // The program with the lens controller decodes and executes it.
     if (!lens.decodeAndExecuteCommand(command.data(), commandSize))

@@ -50,7 +50,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     LensCommand commandId{LensCommand::DETECT_HW_RANGES};
     float value{INITIAL_VALUE};
     const int32_t result{rapidpixel::Lens::decodeCommand(
-        input.data(), static_cast<int32_t>(size), paramId, commandId, value)};
+            input.data(),
+            static_cast<int32_t>(size),
+            paramId,
+            commandId,
+            value)};
 
     std::vector<uint8_t> encoded(COMMAND_SIZE);
     int32_t encodedSize{0};
@@ -61,7 +65,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         require((commandId >= LensCommand::ZOOM_TELE) &&
                 (commandId <= LensCommand::DETECT_HW_RANGES));
         rapidpixel::Lens::encodeCommand(
-            encoded.data(), encodedSize, commandId, value);
+                encoded.data(),
+                encodedSize,
+                commandId,
+                value);
         require(encoded == input);
     }
     else if (result == 1)
@@ -71,7 +78,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         require((paramId >= LensParam::ZOOM_POS) &&
                 (paramId <= LensParam::CUSTOM_3));
         rapidpixel::Lens::encodeSetParamCommand(
-            encoded.data(), encodedSize, paramId, value);
+                encoded.data(),
+                encodedSize,
+                paramId,
+                value);
         require(encoded == input);
     }
     else

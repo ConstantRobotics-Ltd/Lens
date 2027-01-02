@@ -164,10 +164,12 @@ public:
     /// Default value of a speed: percent for zoomSpeed, focusSpeed and
     /// irisSpeed, a value of the lens hardware for the other speeds.
     static constexpr int32_t DEFAULT_SPEED{50};
+
     /// Default hardware limit of the positions tele, far and open.
     static constexpr int32_t DEFAULT_HW_LIMIT{65535};
     /// Default width and height of the automatic autofocus ROI, pixels.
     static constexpr int32_t DEFAULT_AF_ROI_SIZE{150};
+
     /// Default border of the video frame for the automatic autofocus ROI,
     /// pixels.
     static constexpr int32_t DEFAULT_AF_ROI_BORDER{100};
@@ -178,6 +180,7 @@ public:
     /// port: "/dev/ttyUSB0;9600;100" ("/dev/ttyUSB0" - name of the serial
     /// port, "9600" - baudrate, "100" - timeout of reading from the port).
     std::string initString{"/dev/ttyUSB0;9600;20"};
+
     /// Zoom position. Setting a parameter is equivalent to the command
     /// ZOOM_TO_POS. Lens controller should have zoom range from 0 (full wide)
     /// to 65535 (full tele) regardless of the hardware value of the zoom
@@ -187,9 +190,11 @@ public:
     /// position 0-65535. User should be able to set zoom movement speed via
     /// lens parameters.
     int32_t zoomPos{0};
+
     /// Hardware zoom position. Parameter value depends on implementation and
     /// lens hardware.
     int32_t zoomHwPos{0};
+
     /// Focus position. Setting a parameter is equivalent to the command
     /// FOCUS_TO_POS. Lens controller should have focus range from 0 (full near)
     /// to 65535 (full far) regardless of the hardware value of the focus
@@ -199,9 +204,11 @@ public:
     /// value: focus position 0-65535. User should be able to set focus movement
     /// speed via lens parameters.
     int32_t focusPos{0};
+
     /// Hardware focus position. Parameter value depends on implementation and
     /// lens hardware.
     int32_t focusHwPos{0};
+
     /// Iris position. Setting a parameter is equivalent to the command
     /// IRIS_TO_POS. Lens controller should have iris range from 0 (full close)
     /// to 65535 (full open) regardless of the hardware value of the iris
@@ -211,33 +218,42 @@ public:
     /// position 0-65535. User should be able to set iris movement speed via
     /// lens parameters.
     int32_t irisPos{0};
+
     /// Hardware iris position. Parameter value depends on implementation.
     int32_t irisHwPos{0};
+
     /// Focus mode. Parameter value depends on implementation but it is
     /// recommended to keep default values: 0 - Manual focus control,
     /// 1 - Auto focus control.
     int32_t focusMode{0};
+
     /// Filter mode. Parameter value depends on implementation but it is
     /// recommended to keep default values: 0 - Filter on, 1 - Filter off.
     int32_t filterMode{0};
+
     /// Autofocus ROI top-left corner horizontal position in pixels.
     /// Autofocus ROI is rectangle.
     int32_t afRoiX0{0};
+
     /// Autofocus ROI top-left corner vertical position in pixels.
     /// Autofocus ROI is rectangle.
     int32_t afRoiY0{0};
+
     /// Autofocus ROI bottom-right corner horizontal position in pixels.
     /// Autofocus ROI is rectangle.
     int32_t afRoiX1{0};
+
     /// Autofocus ROI bottom-right corner vertical position in pixels.
     /// Autofocus ROI is rectangle.
     int32_t afRoiY1{0};
+
     /// Zoom speed. Lens controller should have zoom speed range from 0 to
     /// 100% of max hardware zoom speed (parameter ZOOM_HW_MAX_SPEED). If the
     /// user sets a new parameter value of the ZOOM_HW_SPEED the parameter
     /// ZOOM_SPEED must be updated automatically. Formula for calculating speed:
     /// ZOOM_SPEED = ( ZOOM_HW_SPEED / ZOOM_HW_MAX_SPEED) * 100.
     int32_t zoomSpeed{DEFAULT_SPEED};
+
     /// Zoom hardware speed. Value depends on implementation and lens hardware.
     /// The value of the parameter must be <= ZOOM_HW_MAX_SPEED parameter.
     /// If the user sets a new parameter value of the ZOOM_SPEED parameter
@@ -245,18 +261,21 @@ public:
     /// calculating hardware speed:
     /// ZOOM_HW_SPEED = ( ZOOM_SPEED / 100 ) * ZOOM_HW_MAX_SPEED.
     int32_t zoomHwSpeed{DEFAULT_SPEED};
+
     /// Maximum zoom hardware speed. Value depends on implementation. If user
     /// sets new ZOOM_HW_MAX_SPEED value the parameter ZOOM_SPEED must be
     /// updated automatically. If new value of ZOOM_HW_MAX_SPEED parameter will
     /// be less than ZOOM_HW_SPEED the parameter ZOOM_HW_SPEED must be reduced
     /// automatically.
     int32_t zoomHwMaxSpeed{DEFAULT_SPEED};
+
     /// Focus speed. Lens controller should have focus speed range from 0 to
     /// 100% of max hardware focus speed (parameter FOCUS_HW_MAX_SPEED). If the
     /// user sets a new parameter value of the FOCUS_HW_SPEED the parameter
     /// FOCUS_SPEED must be updated automatically. Formula for calculating
     /// speed: FOCUS_SPEED = ( FOCUS_HW_SPEED / FOCUS_HW_MAX_SPEED) * 100.
     int32_t focusSpeed{DEFAULT_SPEED};
+
     /// Focus hardware speed. Value depends on implementation and lens
     /// hardware. The value of the parameter must be <= FOCUS_HW_MAX_SPEED
     /// parameter. If the user sets a new parameter value of the FOCUS_SPEED
@@ -264,6 +283,7 @@ public:
     /// Formula for calculating hardware speed:
     /// FOCUS_HW_SPEED = ( FOCUS_SPEED / 100 ) * FOCUS_HW_MAX_SPEED.
     int32_t focusHwSpeed{DEFAULT_SPEED};
+
     /// Maximum focus hardware speed. Value depends on implementation. If user
     /// sets new FOCUS_HW_MAX_SPEED value the parameters FOCUS_SPEED and
     /// FOCUS_HW_SPEED must be updated by lens controller automatically.
@@ -271,12 +291,14 @@ public:
     /// FOCUS_HW_SPEED the parameter FOCUS_HW_SPEED must be reduced
     /// automatically.
     int32_t focusHwMaxSpeed{DEFAULT_SPEED};
+
     /// Iris speed. Lens controller should have iris speed range from 0 to 100%
     /// of max hardware iris speed (parameter IRIS_HW_MAX_SPEED). If the user
     /// sets a new parameter value of the IRIS_HW_SPEED the parameter IRIS_SPEED
     /// must be updated automatically. Formula for calculating speed:
     /// IRIS_SPEED = ( IRIS_HW_SPEED / IRIS_HW_MAX_SPEED) * 100.
     int32_t irisSpeed{DEFAULT_SPEED};
+
     /// Iris hardware speed. Value depends on implementation and lens hardware.
     /// The value of the parameter must be <= IRIS_HW_MAX_SPEED parameter.
     /// If the user sets a new parameter value of the IRIS_SPEED parameter the
@@ -284,41 +306,50 @@ public:
     /// calculating hardware speed:
     /// IRIS_HW_SPEED = ( IRIS_SPEED / 100 ) * IRIS_HW_MAX_SPEED.
     int32_t irisHwSpeed{DEFAULT_SPEED};
+
     /// Maximum iris hardware speed. Value depends on implementation. If user
     /// sets new IRIS_HW_MAX_SPEED value the parameters IRIS_SPEED and
     /// IRIS_HW_SPEED must be updated automatically. If new value of
     /// IRIS_HW_MAX_SPEED parameter will be less than IRIS_HW_SPEED the
     /// parameter IRIS_HW_SPEED must be reduced automatically.
     int32_t irisHwMaxSpeed{DEFAULT_SPEED};
+
     /// Zoom hardware tele limit. Value depends on implementation and lens
     /// hardware. Lens controller should control zoom position. Lens controller
     /// should stop zoom moving if hardware zoom position will be out of limits.
     int32_t zoomHwTeleLimit{DEFAULT_HW_LIMIT};
+
     /// Zoom hardware wide limit. Value depends on implementation and lens
     /// hardware. Lens controller should control zoom position. Lens controller
     /// should stop zoom moving if hardware zoom position will be out of limits.
     int32_t zoomHwWideLimit{0};
+
     /// Focus hardware far limit. Value depends on implementation and lens
     /// hardware. Lens controller should control focus position. Lens controller
     /// should stop focus moving if hardware focus position will be out of
     /// limits.
     int32_t focusHwFarLimit{DEFAULT_HW_LIMIT};
+
     /// Focus hardware near limit. Value depends on implementation and lens
     /// hardware. Lens controller should control focus position. Lens controller
     /// should stop focus moving if hardware focus position will be out of
     /// limits.
     int32_t focusHwNearLimit{0};
+
     /// Iris hardware open limit. Value depends on implementation and lens
     /// hardware. Lens controller should control iris position. Lens controller
     /// should stop iris moving if hardware iris position will be out of limits.
     int32_t irisHwOpenLimit{DEFAULT_HW_LIMIT};
+
     /// Iris hardware close limit. Value depends on implementation and lens
     /// hardware. Lens controller should control iris position. Lens controller
     /// should stop iris moving if hardware iris position will be out of limits.
     int32_t irisHwCloseLimit{0};
+
     /// Focus factor if it was calculated. If not calculated must be -1.
     /// Value depends on particular lens controller.
     float focusFactor{0.0f};
+
     /// Lens connection status. Connection status shows if the lens controller
     /// has data exchange with lens equipment. For example, if lens has serial
     /// port lens controller connects to serial port (opens serial port file
@@ -328,57 +359,74 @@ public:
     /// the value is TRUE. If lens controller not initialize the connection
     /// status always FALSE. Value: false - not connected. true - connected.
     bool isConnected{false};
+
     /// Focus hardware speed in autofocus mode. Value depends on implementation
     /// and lens hardware.
     int32_t afHwSpeed{DEFAULT_SPEED};
+
     /// Threshold for changes of focus factor to start refocus. Value:
     /// 0% - no check, 100% - changing x2.
     float focusFactorThreshold{0.0f};
+
     /// Timeout for automatic refocus in seconds. Value:
     /// 0 - no automatic refocus, 100000 - maximum value.
     int32_t refocusTimeoutSec{0};
+
     /// Flag about active autofocus algorithm. Value: 0 - autofocus not working,
     /// 1 - working.
     bool afIsActive{false};
+
     /// Iris mode. Value depends on implementation but it is recommended to keep
     /// default values: 0 - manual iris control, 1 - auto iris control.
     int32_t irisMode{0};
+
     /// ROI width (pixels) for autofocus algorithm when lens controller detects
     /// ROI position automatically. Value: from 8 to (video frame width -
     /// AUTO_AF_ROI_BORDER * 2).
     int32_t autoAfRoiWidth{DEFAULT_AF_ROI_SIZE};
+
     /// ROI height (pixels) for autofocus algorithm when lens controller detects
     /// ROI position automatically. Value: from 8 to (video frame height -
     /// AUTO_AF_ROI_BORDER * 2).
     int32_t autoAfRoiHeight{DEFAULT_AF_ROI_SIZE};
+
     /// Video frame border size (along vertical and horizontal axes).
     /// Value: border size from 0 to video
     /// frame min(video frame width/height) / 2.
     int32_t autoAfRoiBorder{DEFAULT_AF_ROI_BORDER};
+
     /// AF ROI mode (write/read). Value: 0 - Manual position, 1 - Auto position.
     int32_t afRoiMode{0};
+
     /// Lens extender mode. Value depends on implementation but it is
     /// recommended to keep default values: 0 - no extender, 1 - x2 extender.
     int32_t extenderMode{0};
+
     /// Lens stabilization mode. Value depends on implementation but it is
     /// recommended to keep default values: 0 - no stabilization,
     /// 1 - stabilization.
     int32_t stabiliserMode{0};
+
     /// Autofocus range. Value depends on implementation.
     int32_t afRange{0};
+
     /// Current horizontal field of view, degrees. Field of view is calculated
     /// by lens controller according to initial params or by reading directly
     /// from lens hardware.
     float xFovDeg{1.0f};
+
     /// Current vertical field of view, degrees. Field of view is calculated by
     /// lens controller according to initial params or by reading directly from
     /// lens hardware.
     float yFovDeg{1.0f};
+
     /// Logging mode. Values: 0 - Disable, 1 - Only file, 2 - Only terminal,
     /// 3 - File and terminal.
     int32_t logMode{0};
+
     /// Lens temperature, degree (read only).
     float temperature{0.0f};
+
     /// Lens controller initialization status. Open status shows if the lens
     /// controller initialized or not but doesn't show if lens controller has
     /// communication with lens equipment. For example, if lens has serial port
@@ -387,21 +435,26 @@ public:
     /// shows that lens controller has opened serial port.
     /// Values: false - not open (not initialized), true - open (initialized).
     bool isOpen{false};
+
     /// Lens type. Value depends on implementation. Type allows to lens
     /// initialize necessary parameters for particular lens hardware.
     int32_t type{0};
+
     /// Lens custom parameter. Value depends on particular lens controller.
     /// Custom parameters used when particular lens equipment has specific
     /// unusual parameter.
     float custom1{0.0f};
+
     /// Lens custom parameter. Value depends on particular lens controller.
     /// Custom parameters used when particular lens equipment has specific
     /// unusual parameter.
     float custom2{0.0f};
+
     /// Lens custom parameter. Value depends on particular lens controller.
     /// Custom parameters used when particular lens equipment has specific
     /// unusual parameter.
     float custom3{0.0f};
+
     /// List of points to calculate field of view. Lens controller should
     /// calculate FOV table according to given list of points using
     /// approximation.
@@ -445,8 +498,9 @@ public:
      * (data is nullptr or the buffer is too small). If FALSE is returned the
      * buffer is not changed.
      */
-    [[nodiscard]] bool encode(uint8_t* data, int32_t bufferSize, int32_t& size,
-                              LensParamsMask* mask = nullptr) const;
+    [[nodiscard]] bool encode(
+            uint8_t* data, int32_t bufferSize, int32_t& size,
+            LensParamsMask* mask = nullptr) const;
 
     /**
      * @brief Decode (deserialize) params encoded by encode(...) method.
@@ -818,8 +872,10 @@ public:
     [[nodiscard]] static std::string getVersion();
 
     /**
-     * @brief Open the lens controller. The method is used instead of
-     * initLens(...).
+     * @brief Open the lens controller.
+     *
+     * The method is used instead of initLens(...).
+     *
      * @param initString Init string. The format depends on the lens controller
      * (see LensParams::initString).
      * @return TRUE if the lens controller is open or FALSE if not.
@@ -827,8 +883,10 @@ public:
     [[nodiscard]] virtual bool openLens(std::string initString) = 0;
 
     /**
-     * @brief Open the lens controller with a set of params. The method is used
-     * instead of openLens(...).
+     * @brief Open the lens controller with a set of params.
+     *
+     * The method is used instead of openLens(...).
+     *
      * @param params Params of the lens controller. The init string is
      * LensParams::initString.
      * @return TRUE if the lens controller is open or FALSE if not.
@@ -847,8 +905,10 @@ public:
     [[nodiscard]] virtual bool isLensOpen() = 0;
 
     /**
-     * @brief Get the connection status. A lens controller can be open while
-     * the lens hardware does not answer.
+     * @brief Get the connection status.
+     *
+     * A lens controller can be open while the lens hardware does not answer.
+     *
      * @return TRUE if the lens controller has data exchange with the lens
      * hardware or FALSE if not.
      */
@@ -887,8 +947,10 @@ public:
             LensCommand id, float arg = 0.0f) = 0;
 
     /**
-     * @brief Add a video frame for the autofocus. A lens controller which has
-     * no autofocus of its own ignores the frame.
+     * @brief Add a video frame for the autofocus.
+     *
+     * A lens controller which has no autofocus of its own ignores the frame.
+     *
      * @param frame Video frame. The lens controller must not change it.
      */
     virtual void addVideoFrame(Frame& frame) = 0;
@@ -968,8 +1030,7 @@ public:
 protected:
 
     /**
-     * @brief Default constructor. The class is only a base of lens
-     * controllers.
+     * @brief Default constructor: the class is only a base of lens controllers.
      */
     Lens() = default;
 

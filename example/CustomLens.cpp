@@ -5,6 +5,7 @@
 #include <limits>
 #include <mutex>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include "CustomLensVersion.h"
 #include "Frame.h"
@@ -151,14 +152,18 @@ template <class Value>
 [[nodiscard]] bool isInRange(
         Value value, Value minValue, Value maxValue) noexcept
 {
+    static_assert(
+            std::is_same_v<Value, int32_t> || std::is_same_v<Value, float>,
+            "type of the value must be int32_t or float");
     return (value >= minValue) && (value <= maxValue);
 }
 
 
 
 /// Set an integer field if the value is valid.
-[[nodiscard]] bool setInteger(int32_t& field, float value, int32_t minValue,
-                              int32_t maxValue) noexcept
+[[nodiscard]] bool setInteger(
+        int32_t& field, float value, int32_t minValue,
+        int32_t maxValue) noexcept
 {
     // A conversion of NaN or of a value outside of the range of int32_t is
     // undefined: the value is checked before the conversion. The comparisons
@@ -178,8 +183,8 @@ template <class Value>
 
 
 /// Set a float field if the value is valid.
-[[nodiscard]] bool setFloat(float& field, float value, float minValue,
-                            float maxValue) noexcept
+[[nodiscard]] bool setFloat(
+        float& field, float value, float minValue, float maxValue) noexcept
 {
     if (isInRange(value, minValue, maxValue))
     {
@@ -192,7 +197,7 @@ template <class Value>
 
 
 /// Check the params which the user sets.
-[[nodiscard]] bool isValid(const rapidpixel::LensParams& params)
+[[nodiscard]] bool isValid(const rapidpixel::LensParams& params) noexcept
 {
     const std::array<IntegerParam, INTEGER_PARAMS_NUMBER> integerParams{
         getIntegerParams()};

@@ -94,6 +94,8 @@ constexpr int32_t SIZE_BEFORE_CALL{123};
 /// Value of the output argument before a call: only a decoded command changes
 /// it.
 constexpr float VALUE_BEFORE_CALL{7.0f};
+/// Value which getParam(...) returns for another param than the last one.
+constexpr float UNKNOWN_PARAM_VALUE{-1.0f};
 /// Fraction which a float field holds exactly.
 constexpr float FRACTION{0.5f};
 /// Value of a param in the tests of the interface.
@@ -126,6 +128,12 @@ constexpr const char* JSON_DOCUMENT{
     R"("custom1":48.0,"custom2":49.0,"custom3":50.0,)"
     R"("fovPoints":[{"hwZoomPos":1,"xFovDeg":0.5,"yFovDeg":0.25},)"
     R"({"hwZoomPos":2,"xFovDeg":-1.0,"yFovDeg":0.0}]}})"};
+/// True if a type has the fields of the params: it is the structure of the
+/// params or the structure of the mask.
+template <class Type>
+constexpr bool HAS_FIELDS{
+    std::is_same_v<const Type, const rapidpixel::LensParams> ||
+    std::is_same_v<const Type, const rapidpixel::LensParamsMask>};
 
 /// Encoded params or an encoded command.
 using Data = std::vector<uint8_t>;
@@ -242,12 +250,14 @@ template <class To, class From>
 
 
 /// Call visitor.visit(...) for every field of the params in the order of the
-/// encoded data. The mask has the fields with the same names, so the same
-/// list gives its flags. The list is a part of the test: it does not depend
-/// on the order which the library uses.
+/// encoded data. The visitor must have a method visit(...) which takes the
+/// name of a field and its value, for the type of every field. The mask has the
+/// fields with the same names, so the same list gives its flags. The list is a
+/// part of the test: it does not depend on the order which the library uses.
 template <class Fields, class Visitor>
 void visitFields(Fields& fields, Visitor& visitor)
 {
+    static_assert(HAS_FIELDS<Fields>, "type must be the params or the mask");
     visitor.visit("zoomPos", fields.zoomPos);
     visitor.visit("zoomHwPos", fields.zoomHwPos);
     visitor.visit("focusPos", fields.focusPos);
@@ -375,9 +385,9 @@ public:
 private:
 
     /// Get the bits of the next field.
-    [[nodiscard]] uint32_t nextBits()
+    [[nodiscard]] uint32_t nextBits() noexcept
     {
-        const uint32_t bits{m_bits.at(m_index)};
+        const uint32_t bits{m_bits[m_index]};
         ++m_index;
         return bits;
     }
@@ -394,6 +404,7 @@ private:
 template <class Fields>
 [[nodiscard]] std::vector<Field> getFields(const Fields& fields)
 {
+    static_assert(HAS_FIELDS<Fields>, "type must be the params or the mask");
     FieldReader reader{};
     visitFields(fields, reader);
     return reader.fields();
@@ -405,6 +416,7 @@ template <class Fields>
 template <class Fields>
 void setFields(Fields& fields, const std::vector<uint32_t>& bits)
 {
+    static_assert(HAS_FIELDS<Fields>, "type must be the params or the mask");
     FieldWriter writer{bits};
     visitFields(fields, writer);
 }
@@ -433,7 +445,7 @@ void setFields(Fields& fields, const std::vector<uint32_t>& bits)
 
 /// Make a point of the field of view.
 [[nodiscard]] rapidpixel::FovPoint makePoint(
-        int32_t position, float xFov, float yFov)
+        int32_t position, float xFov, float yFov) noexcept
 {
     rapidpixel::FovPoint point{};
     point.hwZoomPos = position;
@@ -460,7 +472,8 @@ void setFields(Fields& fields, const std::vector<uint32_t>& bits)
     params.afIsActive = random.nextNumber(2U) == 0U;
     params.isOpen = random.nextNumber(2U) == 0U;
     params.initString = "init " + std::to_string(random.nextNumber(BYTE_MASK));
-    params.fovPoints.assign(random.nextNumber(3U), makePoint(1, 1.0f, -1.0f));
+    params.fovPoints.assign(static_cast<size_t>(random.nextNumber(3U)),
+                            makePoint(1, 1.0f, -1.0f));
     return params;
 }
 
@@ -501,7 +514,7 @@ void setFields(Fields& fields, const std::vector<uint32_t>& bits)
 [[nodiscard]] rapidpixel::LensParamsMask makeMask(size_t index, bool flag)
 {
     std::vector<uint32_t> bits(FIELDS_NUMBER, flag ? 0U : 1U);
-    bits.at(index) = flag ? 1U : 0U;
+    bits[index] = flag ? 1U : 0U;
     rapidpixel::LensParamsMask mask{};
     setFields(mask, bits);
     return mask;
@@ -528,9 +541,9 @@ void setFields(Fields& fields, const std::vector<uint32_t>& bits)
 
 /// Get a byte of the data as a 32-bit value: operators are applied to 32-bit
 /// operands only. The position must be inside the data.
-[[nodiscard]] uint32_t byteAt(const Data& data, size_t pos)
+[[nodiscard]] uint32_t byteAt(const Data& data, size_t pos) noexcept
 {
-    return static_cast<uint32_t>(data.at(pos));
+    return static_cast<uint32_t>(data[pos]);
 }
 
 
@@ -594,8 +607,9 @@ void addField(Data& data, const Field& field)
 
 
 /// Make the encoded params by the description of the format.
-[[nodiscard]] Data makeData(const rapidpixel::LensParams& params,
-                            const rapidpixel::LensParamsMask& mask)
+[[nodiscard]] Data makeData(
+        const rapidpixel::LensParams& params,
+        const rapidpixel::LensParamsMask& mask)
 {
     const std::vector<Field> fields{getFields(params)};
     const std::vector<Field> flags{getFields(mask)};
@@ -606,13 +620,12 @@ void addField(Data& data, const Field& field)
     data.resize(HEADER_SIZE);
     for (size_t i{0U}; i < FIELDS_NUMBER; ++i)
     {
-        if (flags.at(i).bits != 0U)
+        if (flags[i].bits != 0U)
         {
             const size_t maskPos{MASK_POS + (i / BITS_IN_BYTE_SIZE)};
             const uint32_t bit{FIRST_BIT >> (i % BITS_IN_BYTE_SIZE)};
-            data.at(maskPos) =
-                static_cast<uint8_t>(byteAt(data, maskPos) | bit);
-            addField(data, fields.at(i));
+            data[maskPos] = static_cast<uint8_t>(byteAt(data, maskPos) | bit);
+            addField(data, fields[i]);
         }
     }
     return data;
@@ -634,12 +647,12 @@ void addField(Data& data, const Field& field)
         uint32_t value{0U};
         if ((maskByte & (FIRST_BIT >> (i % BITS_IN_BYTE_SIZE))) != 0U)
         {
-            const size_t size{fieldSize(fields.at(i))};
+            const size_t size{fieldSize(fields[i])};
             if ((data.size() - pos) < size)
             {
                 return false;
             }
-            value = fieldAt(data, pos, fields.at(i).type);
+            value = fieldAt(data, pos, fields[i].type);
             pos += size;
         }
         bits.push_back(value);
@@ -711,10 +724,20 @@ void addField(Data& data, const Field& field)
 
 
 
+/// Compare a 32-bit number with the expected one.
+[[nodiscard]] bool checkNumber(
+        int32_t found, int32_t expected, const std::string& name)
+{
+    return checkNumber(static_cast<int64_t>(found),
+                       static_cast<int64_t>(expected), name);
+}
+
+
+
 /// Compare a text with the expected one.
-[[nodiscard]] bool checkText(const std::string& found,
-                             const std::string& expected,
-                             const std::string& name)
+[[nodiscard]] bool checkText(
+        const std::string& found, const std::string& expected,
+        const std::string& name)
 {
     if (found != expected)
     {
@@ -734,7 +757,8 @@ void addField(Data& data, const Field& field)
         return fail(name + ": expected " + std::to_string(expected.size()) +
                     " bytes, found " + std::to_string(found.size()));
     }
-    for (size_t i{0U}; i < expected.size(); ++i)
+    const size_t size{expected.size()};
+    for (size_t i{0U}; i < size; ++i)
     {
         if (byteAt(found, i) != byteAt(expected, i))
         {
@@ -749,16 +773,17 @@ void addField(Data& data, const Field& field)
 
 
 /// Compare the bits of the fields with the expected ones.
-[[nodiscard]] bool checkFields(const std::vector<Field>& found,
-                               const std::vector<Field>& expected,
-                               const std::string& name)
+[[nodiscard]] bool checkFields(
+        const std::vector<Field>& found, const std::vector<Field>& expected,
+        const std::string& name)
 {
     bool passed{true};
-    for (size_t i{0U}; i < expected.size(); ++i)
+    const size_t size{expected.size()};
+    for (size_t i{0U}; i < size; ++i)
     {
-        passed = checkNumber(static_cast<int64_t>(found.at(i).bits),
-                             static_cast<int64_t>(expected.at(i).bits),
-                             name + ", bits of " + expected.at(i).name) &&
+        passed = checkNumber(static_cast<int64_t>(found[i].bits),
+                             static_cast<int64_t>(expected[i].bits),
+                             name + ", bits of " + expected[i].name) &&
                  passed;
     }
     return passed;
@@ -768,9 +793,9 @@ void addField(Data& data, const Field& field)
 
 /// Compare params with the expected ones. Float values are compared by their
 /// bits: NaN is equal to itself.
-[[nodiscard]] bool checkParams(const rapidpixel::LensParams& found,
-                               const rapidpixel::LensParams& expected,
-                               const std::string& name)
+[[nodiscard]] bool checkParams(
+        const rapidpixel::LensParams& found,
+        const rapidpixel::LensParams& expected, const std::string& name)
 {
     bool passed{checkFields(getFields(found), getFields(expected), name)};
     passed = checkText(found.initString, expected.initString,
@@ -782,8 +807,8 @@ void addField(Data& data, const Field& field)
     }
     for (size_t i{0U}; i < pointsNumber; ++i)
     {
-        const rapidpixel::FovPoint& first{found.fovPoints.at(i)};
-        const rapidpixel::FovPoint& second{expected.fovPoints.at(i)};
+        const rapidpixel::FovPoint& first{found.fovPoints[i]};
+        const rapidpixel::FovPoint& second{expected.fovPoints[i]};
         if ((first.hwZoomPos != second.hwZoomPos) ||
             (bitCast<uint32_t>(first.xFovDeg) !=
              bitCast<uint32_t>(second.xFovDeg)) ||
@@ -862,8 +887,8 @@ void addField(Data& data, const Field& field)
     bool passed{checkFields(fields, expected, "default params")};
     passed = checkText(params.initString, "/dev/ttyUSB0;9600;20",
                        "default initString") && passed;
-    passed = checkNumber(static_cast<int64_t>(params.fovPoints.size()), 0,
-                         "default number of fovPoints") && passed;
+    passed = checkNumber(static_cast<int64_t>(params.fovPoints.size()),
+                         int64_t{0}, "default number of fovPoints") && passed;
 
     // The default mask selects all fields.
     passed = checkFields(getFields(rapidpixel::LensParamsMask{}),
@@ -883,9 +908,9 @@ void addField(Data& data, const Field& field)
 /// data which the description of the format gives, the bytes behind it must
 /// stay untouched. The decoded object must have the selected fields and zero
 /// in the other fields.
-[[nodiscard]] bool checkEncodeDecode(const rapidpixel::LensParams& params,
-                                     const rapidpixel::LensParamsMask& mask,
-                                     const std::string& name)
+[[nodiscard]] bool checkEncodeDecode(
+        const rapidpixel::LensParams& params,
+        const rapidpixel::LensParamsMask& mask, const std::string& name)
 {
     Data buffer(MAX_ENCODED_SIZE, FILL_BYTE);
     int32_t size{SIZE_BEFORE_CALL};
@@ -895,7 +920,8 @@ void addField(Data& data, const Field& field)
         return fail(name + ": params are not encoded");
     }
     Data expected{makeData(params, mask)};
-    if (!checkNumber(size, static_cast<int64_t>(expected.size()),
+    if (!checkNumber(static_cast<int64_t>(size),
+                     static_cast<int64_t>(expected.size()),
                      name + ", encoded size"))
     {
         return false;
@@ -959,13 +985,17 @@ void addField(Data& data, const Field& field)
     {
         return fail("Params are not encoded");
     }
-    if (!checkNumber(size, static_cast<int64_t>(expected.size()), "size"))
+    if (!checkNumber(static_cast<int64_t>(size),
+                     static_cast<int64_t>(expected.size()), "size"))
     {
         return false;
     }
     buffer.resize(expected.size());
-    return checkData(buffer, expected, "encoded data") &&
-           checkEncodeDecode(params, mask, "documented params");
+    if (!checkData(buffer, expected, "encoded data"))
+    {
+        return false;
+    }
+    return checkEncodeDecode(params, mask, "documented params");
 }
 
 
@@ -979,7 +1009,7 @@ void addField(Data& data, const Field& field)
     const std::vector<Field> fields{getFields(params)};
     for (size_t i{0U}; i < FIELDS_NUMBER; ++i)
     {
-        const std::string name{fields.at(i).name};
+        const std::string name{fields[i].name};
         passed = checkEncodeDecode(params, makeMask(i, true),
                                    "only " + name) && passed;
         passed = checkEncodeDecode(params, makeMask(i, false),
@@ -997,13 +1027,16 @@ void addField(Data& data, const Field& field)
     const rapidpixel::LensParams params{makeNumberedParams()};
     bool passed{checkEncodeDecode(params, makeMask(true), "all fields")};
     passed = checkEncodeDecode(params, makeMask(false), "no fields") && passed;
-    for (int32_t i{0}; (i < RANDOM_PARAMS_NUMBER) && passed; ++i)
+    for (int32_t i{0}; i < RANDOM_PARAMS_NUMBER; ++i)
     {
         const rapidpixel::LensParams randomParams{makeRandomParams(random)};
         const rapidpixel::LensParamsMask mask{
             makeRandomMask(random, 2U + random.nextNumber(4U))};
-        passed = checkEncodeDecode(randomParams, mask,
-                                   "random params " + std::to_string(i));
+        if (!checkEncodeDecode(randomParams, mask,
+                               "random params " + std::to_string(i)))
+        {
+            return false;
+        }
     }
     return passed;
 }
@@ -1124,18 +1157,18 @@ void addField(Data& data, const Field& field)
             if (value != byteAt(valid, pos))
             {
                 Data data{valid};
-                data.at(pos) = static_cast<uint8_t>(value);
+                data[pos] = static_cast<uint8_t>(value);
                 passed = checkRejected(data, MAX_ENCODED_SIZE_INT,
                                        "header byte " + std::to_string(pos) +
-                                           " with the value " +
-                                           std::to_string(value)) && passed;
+                                       " with the value " +
+                                       std::to_string(value)) && passed;
             }
         }
     }
     for (uint32_t i{0U}; i < UNUSED_MASK_BITS_NUMBER; ++i)
     {
         Data data{valid};
-        data.at(LAST_MASK_POS) =
+        data[LAST_MASK_POS] =
             static_cast<uint8_t>(byteAt(valid, LAST_MASK_POS) | (1U << i));
         passed = checkRejected(data, MAX_ENCODED_SIZE_INT,
                                "unused bit " + std::to_string(i)) && passed;
@@ -1168,7 +1201,7 @@ void addField(Data& data, const Field& field)
     Data flagData{makeData(params, mask)};
     for (uint32_t value{0U}; value < BYTE_VALUES_NUMBER; ++value)
     {
-        flagData.at(HEADER_SIZE) = static_cast<uint8_t>(value);
+        flagData[HEADER_SIZE] = static_cast<uint8_t>(value);
         if (!decoded.decode(flagData.data(),
                             static_cast<int32_t>(flagData.size())))
         {
@@ -1194,7 +1227,8 @@ void addField(Data& data, const Field& field)
     Data data{makeData(params, makeRandomMask(random, maskLimit))};
     if (mode == 0U)
     {
-        data.resize(random.nextNumber(static_cast<uint32_t>(MAX_ENCODED_SIZE)));
+        data.resize(static_cast<size_t>(
+                random.nextNumber(static_cast<uint32_t>(MAX_ENCODED_SIZE))));
         for (uint8_t& value : data)
         {
             value = static_cast<uint8_t>(random.nextNumber(BYTE_VALUES_NUMBER));
@@ -1207,13 +1241,14 @@ void addField(Data& data, const Field& field)
         // The bytes of the header are changed more often than the values.
         const size_t limit{
             (random.nextNumber(2U) == 0U) ? HEADER_SIZE : data.size()};
-        const size_t pos{random.nextNumber(static_cast<uint32_t>(limit))};
-        data.at(pos) =
-            static_cast<uint8_t>(random.nextNumber(BYTE_VALUES_NUMBER));
+        const size_t pos{static_cast<size_t>(
+                random.nextNumber(static_cast<uint32_t>(limit)))};
+        data[pos] = static_cast<uint8_t>(random.nextNumber(BYTE_VALUES_NUMBER));
     }
     if ((mode % 2U) == 0U)
     {
-        data.resize(random.nextNumber(static_cast<uint32_t>(data.size())));
+        data.resize(static_cast<size_t>(
+                random.nextNumber(static_cast<uint32_t>(data.size()))));
         data.shrink_to_fit();
     }
     return data;
@@ -1283,16 +1318,20 @@ void addField(Data& data, const Field& field)
 {
     DecodedCommand decoded{};
     decoded.result = rapidpixel::Lens::decodeCommand(
-            data, size, decoded.paramId, decoded.commandId, decoded.value);
+            data,
+            size,
+            decoded.paramId,
+            decoded.commandId,
+            decoded.value);
     return decoded;
 }
 
 
 
 /// Compare a decoded command with the expected one.
-[[nodiscard]] bool checkCommand(const DecodedCommand& found,
-                                const DecodedCommand& expected,
-                                const std::string& name)
+[[nodiscard]] bool checkCommand(
+        const DecodedCommand& found, const DecodedCommand& expected,
+        const std::string& name)
 {
     bool passed{checkNumber(found.result, expected.result, name + ", result")};
     passed = checkNumber(static_cast<int64_t>(found.paramId),
@@ -1302,9 +1341,9 @@ void addField(Data& data, const Field& field)
                          static_cast<int64_t>(expected.commandId),
                          name + ", ID of the command") && passed;
     passed = checkNumber(
-                     static_cast<int64_t>(bitCast<uint32_t>(found.value)),
-                     static_cast<int64_t>(bitCast<uint32_t>(expected.value)),
-                     name + ", bits of the value") && passed;
+            static_cast<int64_t>(bitCast<uint32_t>(found.value)),
+            static_cast<int64_t>(bitCast<uint32_t>(expected.value)),
+            name + ", bits of the value") && passed;
     return passed;
 }
 
@@ -1362,7 +1401,10 @@ void addField(Data& data, const Field& field)
         Data data(COMMAND_SIZE, FILL_BYTE);
         int32_t size{SIZE_BEFORE_CALL};
         rapidpixel::Lens::encodeSetParamCommand(
-                data.data(), size, expected.paramId, expected.value);
+                data.data(),
+                size,
+                expected.paramId,
+                expected.value);
         passed = checkNumber(size, COMMAND_SIZE_INT, name + ", size") && passed;
         passed = checkData(data,
                            makeCommand(SET_PARAM_DATA_TYPE, id, expected.value),
@@ -1376,7 +1418,10 @@ void addField(Data& data, const Field& field)
     Data data(COMMAND_SIZE, FILL_BYTE);
     int32_t size{0};
     rapidpixel::Lens::encodeSetParamCommand(
-            data.data(), size, rapidpixel::LensParam::FOCUS_MODE, 1.0f);
+            data.data(),
+            size,
+            rapidpixel::LensParam::FOCUS_MODE,
+            1.0f);
     const Data expected{
         0x01U,
         0x04U, 0x04U,
@@ -1425,12 +1470,13 @@ void addField(Data& data, const Field& field)
             if (!isValid)
             {
                 Data data{command};
-                data.at(pos) = static_cast<uint8_t>(value);
+                data[pos] = static_cast<uint8_t>(value);
                 passed = checkCommandRejected(
-                                 data, COMMAND_SIZE_INT,
-                                 "header byte " + std::to_string(pos) +
-                                     " with the value " +
-                                     std::to_string(value)) && passed;
+                        data,
+                        COMMAND_SIZE_INT,
+                        "header byte " + std::to_string(pos) +
+                        " with the value " +
+                        std::to_string(value)) && passed;
             }
         }
     }
@@ -1450,8 +1496,9 @@ void addField(Data& data, const Field& field)
     for (const int32_t id : badCommands)
     {
         passed = checkCommandRejected(
-                         makeCommand(COMMAND_DATA_TYPE, id, 1.0f),
-                         COMMAND_SIZE_INT, "command " + std::to_string(id)) &&
+                makeCommand(COMMAND_DATA_TYPE, id, 1.0f),
+                COMMAND_SIZE_INT,
+                "command " + std::to_string(id)) &&
                  passed;
     }
     const std::vector<int32_t> badParams{
@@ -1460,19 +1507,26 @@ void addField(Data& data, const Field& field)
     for (const int32_t id : badParams)
     {
         passed = checkCommandRejected(
-                         makeCommand(SET_PARAM_DATA_TYPE, id, 1.0f),
-                         COMMAND_SIZE_INT, "param " + std::to_string(id)) &&
+                makeCommand(SET_PARAM_DATA_TYPE, id, 1.0f),
+                COMMAND_SIZE_INT,
+                "param " + std::to_string(id)) &&
                  passed;
     }
 
     // Without a buffer nothing is encoded.
     int32_t size{SIZE_BEFORE_CALL};
     rapidpixel::Lens::encodeCommand(
-            nullptr, size, rapidpixel::LensCommand::RESTART, 1.0f);
+            nullptr,
+            size,
+            rapidpixel::LensCommand::RESTART,
+            1.0f);
     passed = checkNumber(size, 0, "size of a command in nullptr") && passed;
     size = SIZE_BEFORE_CALL;
     rapidpixel::Lens::encodeSetParamCommand(
-            nullptr, size, rapidpixel::LensParam::ZOOM_POS, 1.0f);
+            nullptr,
+            size,
+            rapidpixel::LensParam::ZOOM_POS,
+            1.0f);
     passed = checkNumber(size, 0, "size of a param in nullptr") && passed;
     return passed;
 }
@@ -1518,8 +1572,11 @@ void addField(Data& data, const Field& field)
     const rapidpixel::LensParams params{makeNumberedParams()};
     rapidpixel::ConfigReader writer{};
     std::string document{};
-    if ((!writer.set(params, "lensParams")) ||
-        (!writer.writeToString(document)))
+    if (!writer.set(params, "lensParams"))
+    {
+        return fail("Params are not added to the document");
+    }
+    if (!writer.writeToString(document))
     {
         return fail("Params are not written");
     }
@@ -1532,9 +1589,9 @@ void addField(Data& data, const Field& field)
     for (size_t i{0U}; i < FIELDS_NUMBER; ++i)
     {
         const bool isInDocument{
-            std::find(names.begin(), names.end(), values.at(i).name) !=
+            std::find(names.begin(), names.end(), values[i].name) !=
             names.end()};
-        bits.push_back(isInDocument ? values.at(i).bits : defaults.at(i).bits);
+        bits.push_back(isInDocument ? values[i].bits : defaults[i].bits);
     }
     rapidpixel::LensParams expected{params};
     setFields(expected, bits);
@@ -1585,11 +1642,12 @@ void addField(Data& data, const Field& field)
             return fail("No field " + name);
         }
         std::string missing{valid};
-        missing.replace(pos, key.size(), "\"other\":");
+        static_cast<void>(missing.replace(pos, key.size(), "\"other\":"));
         passed = checkDocumentRejected(missing, "document without " + name) &&
                  passed;
         std::string wrong{valid};
-        wrong.replace(pos, key.size(), key + "{},\"other\":");
+        static_cast<void>(
+                wrong.replace(pos, key.size(), key + "{},\"other\":"));
         passed = checkDocumentRejected(wrong, "wrong type of " + name) &&
                  passed;
     }
@@ -1604,7 +1662,7 @@ class TestLens : public rapidpixel::Lens
 public:
 
     /// Keep the init string.
-    [[nodiscard]] bool openLens(std::string initString) override
+    [[nodiscard]] bool openLens(std::string initString) noexcept override
     {
         m_params.initString = std::move(initString);
         m_params.isOpen = true;
@@ -1620,26 +1678,26 @@ public:
     }
 
     /// Reset the open status.
-    void closeLens() override
+    void closeLens() noexcept override
     {
         m_params.isOpen = false;
     }
 
     /// Get the open status.
-    [[nodiscard]] bool isLensOpen() override
+    [[nodiscard]] bool isLensOpen() noexcept override
     {
         return m_params.isOpen;
     }
 
     /// Get the connection status.
-    [[nodiscard]] bool isLensConnected() override
+    [[nodiscard]] bool isLensConnected() noexcept override
     {
         return m_params.isConnected;
     }
 
     /// Keep the ID and the value of a param.
     [[nodiscard]] bool setParam(
-            rapidpixel::LensParam id, float value) override
+            rapidpixel::LensParam id, float value) noexcept override
     {
         m_paramId = id;
         m_value = value;
@@ -1647,9 +1705,9 @@ public:
     }
 
     /// Get the value of the last param.
-    [[nodiscard]] float getParam(rapidpixel::LensParam id) override
+    [[nodiscard]] float getParam(rapidpixel::LensParam id) noexcept override
     {
-        return (id == m_paramId) ? m_value : -1.0f;
+        return (id == m_paramId) ? m_value : UNKNOWN_PARAM_VALUE;
     }
 
     /// Get the params.
@@ -1660,14 +1718,14 @@ public:
 
     /// Accept the command RESTART and keep its argument.
     [[nodiscard]] bool executeCommand(
-            rapidpixel::LensCommand id, float arg = 0.0f) override
+            rapidpixel::LensCommand id, float arg = 0.0f) noexcept override
     {
         m_value = arg;
         return id == rapidpixel::LensCommand::RESTART;
     }
 
     /// Keep the ID of the frame.
-    void addVideoFrame(rapidpixel::Frame& frame) override
+    void addVideoFrame(rapidpixel::Frame& frame) noexcept override
     {
         m_params.type = frame.frameId;
     }
@@ -1685,7 +1743,11 @@ public:
         {
             return executeCommand(commandId, value);
         }
-        return (result == 1) && setParam(paramId, value);
+        if (result == 1)
+        {
+            return setParam(paramId, value);
+        }
+        return false;
     }
 
 private:
@@ -1765,6 +1827,7 @@ private:
     TestLens lens{};
     bool passed{true};
     Data data{makeCommand(SET_PARAM_DATA_TYPE, PARAMS_NUMBER, PARAM_VALUE)};
+    // The values are stored without any arithmetic: they are compared exactly.
     if ((!lens.decodeAndExecuteCommand(data.data(), COMMAND_SIZE_INT)) ||
         (lens.getParam(LensParam::CUSTOM_3) != PARAM_VALUE))
     {
@@ -1781,7 +1844,8 @@ private:
         passed = fail("A command without data is not rejected");
     }
 
-    // Objects of a class of the interface can be copied and moved.
+    // Objects of a class of the interface can be copied and moved. The values
+    // are stored without any arithmetic: they are compared exactly.
     TestLens copy{lens};
     TestLens moved{std::move(copy)};
     TestLens assigned{};
@@ -1830,9 +1894,12 @@ private:
                                std::to_string(LENS_PATCH_VERSION)};
     std::cout << "Version: " << rapidpixel::Lens::getVersion() << std::endl;
 
-    return checkText(rapidpixel::Lens::getVersion(), expected,
-                     "version of the class") &&
-           checkText(LENS_VERSION, expected, "text of the version");
+    if (!checkText(rapidpixel::Lens::getVersion(), expected,
+                   "version of the class"))
+    {
+        return false;
+    }
+    return checkText(LENS_VERSION, expected, "text of the version");
 }
 
 

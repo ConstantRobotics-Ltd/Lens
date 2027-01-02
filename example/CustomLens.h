@@ -24,7 +24,7 @@ class CustomLens : public Lens
 public:
 
     /**
-     * @brief Constructor. The lens controller is not open and has the default
+     * @brief Constructor: the lens controller is not open and has the default
      * params.
      */
     CustomLens() = default;
@@ -63,8 +63,10 @@ public:
     [[nodiscard]] static std::string getVersion();
 
     /**
-     * @brief Open the lens controller. The method is used instead of
-     * initLens(...).
+     * @brief Open the lens controller.
+     *
+     * The method is used instead of initLens(...).
+     *
      * @param initString Init string of at most 256 bytes. The example keeps it
      * in the params and does not use it.
      * @return TRUE if the lens controller is open or FALSE if not (the init
@@ -74,8 +76,10 @@ public:
     [[nodiscard]] bool openLens(std::string initString) override;
 
     /**
-     * @brief Open the lens controller with a set of params. The method is used
-     * instead of openLens(...).
+     * @brief Open the lens controller with a set of params.
+     *
+     * The method is used instead of openLens(...).
+     *
      * @param params Params of the lens controller. The valid values are:
      * positions from 0 to 65535, speeds from 0 to 100, modes 0 and 1 (logMode
      * from 0 to 3), refocusTimeoutSec from 0 to 100000, coordinates and border
@@ -100,8 +104,10 @@ public:
     [[nodiscard]] bool isLensOpen() override;
 
     /**
-     * @brief Get the connection status. The example has no lens hardware: an
-     * open lens controller is connected.
+     * @brief Get the connection status.
+     *
+     * The example has no lens hardware: an open lens controller is connected.
+     *
      * @return TRUE if the lens controller is connected or FALSE if not.
      */
     [[nodiscard]] bool isLensConnected() override;
@@ -131,10 +137,12 @@ public:
     void getParams(LensParams& params) override;
 
     /**
-     * @brief Execute a command. The example moves nothing: a command which
-     * moves to a position sets the position, AF_START and AF_STOP set and
-     * reset the flag of the active autofocus, and the other commands change
-     * nothing.
+     * @brief Execute a command.
+     *
+     * The example moves nothing: a command which moves to a position sets the
+     * position, AF_START and AF_STOP set and reset the flag of the active
+     * autofocus, and the other commands change nothing.
+     *
      * @param id ID of the command.
      * @param arg Argument of the command. The argument of ZOOM_TO_POS,
      * FOCUS_TO_POS and IRIS_TO_POS is a position from 0 to 65535. The other
@@ -146,8 +154,10 @@ public:
             LensCommand id, float arg = 0.0f) override;
 
     /**
-     * @brief Add a video frame for the autofocus. The example has no
-     * autofocus: the frame is ignored.
+     * @brief Add a video frame for the autofocus.
+     *
+     * The example has no autofocus: the frame is ignored.
+     *
      * @param frame Video frame.
      */
     void addVideoFrame(Frame& frame) override;
